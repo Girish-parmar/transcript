@@ -74,7 +74,7 @@ void main() {
     });
     final store = ModelStore(directory);
     if (modelReady) {
-      store.fileFor(SpeechModel.balanced).writeAsStringSync('model');
+      store.fileFor(SpeechModel.accurate).writeAsStringSync('model');
     }
     final wav = File('assets/samples/hindi.wav').readAsBytesSync();
     await tester.pumpWidget(

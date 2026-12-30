@@ -38,7 +38,7 @@ transcript. It supports Hindi and English only.
 | State and navigation | Riverpod, go_router | Keeps screens separate from recording and transcription logic |
 
 **Trade-off:** speed and accuracy depend on the user's device. Hindi needs a
-larger model than English for good results, which is slow on low-end phones. The
+much larger model than English, which may be slow on phones. The
 engine sits behind an interface (`TranscriptionEngine`), so a cloud engine can
 be added later without changing the screens.
 
@@ -120,6 +120,7 @@ transcript/
 ├── android/                      Android project
 ├── windows/                      Windows project
 ├── assets/samples/               Sample clips and their licences
+├── docs/                         Engine test results
 ├── test/                         Unit and screen tests
 ├── integration_test/             Whole-app test on a device
 ├── tool/engine_test/             Accuracy and speed test
@@ -147,15 +148,14 @@ stored separately as key-value settings.
 
 Downloaded on first run, not packed into the installer.
 
-| Option | Model | Download |
-|---|---|---|
-| Fast | base (q8_0) | 82 MB |
-| Balanced | small (q8_0) | 264 MB |
-| Accurate | large-v3-turbo (q8_0) | 874 MB |
+| Option | Model | Download | Use |
+|---|---|---|---|
+| Fast | base (q8_0) | 82 MB | English only |
+| Balanced | small (q8_0) | 264 MB | Better English; weak in Hindi |
+| Accurate (default) | large-v3-turbo (q8_0) | 874 MB | Hindi, mixed speech, best English |
 
-Accuracy testing is in progress. So far: `base` works for English but is unusable
-for Hindi. The compressed `q8_0` files are used because, on the test machine,
-large-v3-turbo ran about 4.5 times faster as `q8_0` than as the smaller `q5_0`.
+Only the large model is usable for Hindi and mixed speech. Its speed on real phones
+still has to be measured. Results: [docs/ENGINE_TEST.md](docs/ENGINE_TEST.md).
 
 Only multilingual models are used; the `.en` versions cannot transcribe Hindi.
 

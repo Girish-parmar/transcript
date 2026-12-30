@@ -81,7 +81,7 @@ def main():
             files = [file for file, _ in rows if file in chosen]
             hindi = sum(chosen[file] == "hi" for file in files)
             rate = lambda k: f"{100 * total[k] / total[k + 'n']:.0f}%"
-            latin = f"{100 * total['latin'] / total['latin_n']:.0f}%" if name == "mixed" else ""
+            latin = f"{100 * total['latin'] / total['latin_n']:.0f}%" if name in ("mixed", "long") else ""
             print(f"| {Path(path).stem} | {name} | {asked} (n={len(rows)}) | {rate('w')} | {rate('c')} "
                   f"| {rate('s')} | {hindi}/{len(files)} | {latin} |")
 

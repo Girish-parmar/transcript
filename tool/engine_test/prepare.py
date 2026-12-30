@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Downloads the test speech and models, and picks 30 clips per set.
+"""Downloads the test speech and models, and picks the test clips.
 
 Usage: prepare.py <work folder>     (needs curl, tar and ffmpeg; about 2.5 GB)
 
 Sets: hi and en from FLEURS (CC BY 4.0), mixed from MUCS 2021 Hindi-English
-(CC BY-SA 4.0, one clip from each of 30 speakers).
+(CC BY-SA 4.0, one clip from each of 30 speakers), 30 clips each; and long, about
+two minutes from each of 5 MUCS recordings.
 """
 import csv, json, random, re, subprocess, sys
 from pathlib import Path
@@ -61,10 +62,12 @@ def main():
     folder = raw / "mucs" / "test"
     texts = dict(line.rstrip("\n").split(" ", 1)
                  for line in open(folder / "transcripts" / "text", encoding="utf-8"))
-    speakers = {}
+    speakers, recordings = {}, {}
     for line in open(folder / "transcripts" / "segments", encoding="utf-8"):
         clip, recording, start, end = line.split()
         length = float(end) - float(start)
+        recordings.setdefault((clip.split("_")[0], recording), []).append(
+            (float(start), float(end), clip))
         # Keep clips that clearly mix languages and fit one 30-second window.
         if 6 <= length <= 28 and len(re.findall(r"[a-z]{3,}", texts[clip])) >= 2:
             speakers.setdefault(clip.split("_")[0], []).append((clip, recording, start, length))
@@ -74,10 +77,20 @@ def main():
         convert(folder / f"{recording}.wav", target, "-ss", start, "-t", str(length))
         manifest.append({"set": "mixed", "file": str(target), "text": texts[clip]})
 
+    for key in random.Random(1).sample(sorted(recordings), 5):
+        parts = sorted(recordings[key])
+        begin = parts[3][0]  # Skips the spoken title.
+        parts = [part for part in parts if part[0] >= begin and part[1] <= begin + 120]
+        target = clips / f"long_{key[1]}.pcm"
+        convert(folder / f"{key[1]}.wav", target, "-ss", str(begin), "-t",
+                str(parts[-1][1] - begin))
+        manifest.append({"set": "long", "file": str(target),
+                         "text": " ".join(texts[part[2]] for part in parts)})
+
     with open(work / "manifest.jsonl", "w", encoding="utf-8") as file:
         for row in manifest:
             file.write(json.dumps(row, ensure_ascii=False) + "\n")
-    print({name: sum(row["set"] == name for row in manifest) for name in ("hi", "en", "mixed")})
+    print({name: sum(row["set"] == name for row in manifest) for name in ("hi", "en", "mixed", "long")})
 
 
 main()

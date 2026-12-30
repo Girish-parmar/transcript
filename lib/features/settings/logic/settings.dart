@@ -49,7 +49,8 @@ class SettingsController extends Notifier<Settings> {
           LanguageChoice.auto,
       model:
           SpeechModel.values.asNameMap()[_preferences.getString(_model)] ??
-          SpeechModel.balanced,
+          // The only model that is usable for Hindi (see docs/ENGINE_TEST.md).
+          SpeechModel.accurate,
       setupDone: _preferences.getBool(_setupDone) ?? false,
     );
   }
