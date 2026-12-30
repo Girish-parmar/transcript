@@ -46,6 +46,39 @@ jobs:
           name: transcript-android
           path: build/app/outputs/flutter-apk/app-release.apk
 
+  # Phones are ARM, so this checks that the app works on Android, not its speed.
+  android-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: flutter pub get
+      # Built first so the emulator does not compete with the compiler.
+      - run: flutter build apk --debug --target-platform android-x64 --target integration_test/app_test.dart
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          cores: 4
+          ram-size: 4096M
+          script: flutter test integration_test/app_test.dart -d emulator-5554
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -79,3 +112,5 @@ jobs:
         with:
           name: transcript-windows
           path: build/windows/x64/runner/Release
+      - name: Test the whole app
+        run: flutter test integration_test/app_test.dart -d windows

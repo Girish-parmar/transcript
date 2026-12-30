@@ -57,7 +57,7 @@ def main():
     for path in sys.argv[2:]:
         found = defaultdict(list)
         chosen = {}
-        for line in open(path, encoding="utf-8"):
+        for line in open(path, encoding="utf-8", errors="ignore"):  # Whisper can emit broken characters.
             file, asked, used, _, _, text = line.rstrip("\n").split("\t")
             if asked == "detect":
                 chosen[file] = used

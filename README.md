@@ -121,6 +121,7 @@ transcript/
 ├── windows/                      Windows project
 ├── assets/samples/               Sample clips and their licences
 ├── test/                         Unit and screen tests
+├── integration_test/             Whole-app test on a device
 ├── tool/engine_test/             Accuracy and speed test
 └── .github/workflows/            Automatic tests, Android and Windows builds
 ```
