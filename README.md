@@ -1,6 +1,28 @@
 # Transcript: Hindi and English voice-to-text for Android and Windows
 
-Status: **proposed structure. No application code exists yet.**
+**Status: skeleton with a working speech engine.** The app opens on Android and
+Windows, downloads a speech model, and transcribes WAV files offline. Recording,
+MP3/M4A import, saved history, editing and export are not built yet; items marked
+*(planned)* below do not exist.
+
+## Build and run
+
+Needs Flutter 3.50.4, plus the Android SDK (for Android) or Visual Studio with
+"Desktop development with C++" (for Windows; can only be built on Windows).
+
+```sh
+git clone --recurse-submodules https://github.com/Girish-parmar/transcript
+cd transcript
+flutter pub get
+flutter test
+flutter run                      # on a connected phone or Windows PC
+flutter build apk --release      # Android
+flutter build windows --release  # Windows
+```
+
+If you already cloned without submodules: `git submodule update --init`.
+Every push also builds both apps on GitHub: open the run under **Actions** and
+download `transcript-android` or `transcript-windows`.
 
 The app turns speech, recorded live or imported from a file, into an editable
 transcript. It supports Hindi and English only.
@@ -12,8 +34,8 @@ transcript. It supports Hindi and English only.
 | App framework | Flutter (Dart) | One codebase builds both the Android and the Windows app |
 | Speech engine | whisper.cpp, running on the device | Handles Hindi and English in one model, gives timestamps, has no per-minute cost, and keeps audio private |
 | Server | None in version 1 | Works offline once a model is downloaded; no accounts or hosting |
-| Local storage | SQLite (`drift`) | Searchable transcript history on both platforms |
-| State management | Riverpod | Keeps screens separate from recording and transcription logic |
+| Local storage *(planned)* | SQLite (`drift`) | Searchable transcript history on both platforms |
+| State and navigation | Riverpod, go_router | Keeps screens separate from recording and transcription logic |
 
 **Trade-off:** speed and accuracy depend on the user's device. Hindi needs a
 larger model than English for good results, which is slow on low-end phones. The
@@ -22,11 +44,12 @@ be added later without changing the screens.
 
 ## 2. Features
 
-**Version 1**
+**Version 1** (this is the target; see the status above for what works today)
 - Record from the microphone: start, pause, resume, stop
 - Import audio: MP3, WAV, M4A
 - Language choice: Hindi, English, or Auto (chooses between those two only)
 - Transcript with timestamps; tap a line to play that part of the audio
+- Hindi shown in Devanagari (नमस्ते) or Roman letters (namaste), chosen by the user
 - Edit, search, rename and delete transcripts
 - Copy, share, and export as TXT, SRT or DOCX
 - Download and delete speech models
@@ -52,7 +75,7 @@ be added later without changing the screens.
 Android uses single-column pages. Windows shows the list and the open transcript
 side by side, and also accepts drag-and-drop files.
 
-## 4. How it works
+## 4. How it works (target)
 
 ```text
 Microphone ──┐
@@ -75,40 +98,40 @@ Audio file ──┘                             skip silence      (hi or en)   
 transcript/
 ├── lib/                          Shared app code (Android + Windows)
 │   ├── main.dart                 Entry point
-│   ├── app/                      Routes, theme, startup
-│   ├── core/                     Errors, logging, file paths, permissions
+│   ├── app/                      Routes and theme
 │   ├── features/
 │   │   ├── onboarding/           First-run setup
-│   │   ├── library/              Home list and search
-│   │   ├── recorder/             Microphone recording
-│   │   ├── importer/             File picker, drag-and-drop
-│   │   ├── transcription/        Job queue, progress, language choice
-│   │   ├── transcript/           Viewer, editor, audio playback
-│   │   ├── export/               TXT, SRT, DOCX
-│   │   └── settings/             Preferences and model management
+│   │   ├── library/              Home list
+│   │   ├── recorder/             Microphone recording (placeholder screen)
+│   │   ├── importer/             File picker, sample clips
+│   │   ├── transcription/        Runs the engine, progress, cancel
+│   │   ├── transcript/           Transcript view
+│   │   ├── settings/             Preferences and model management
+│   │   └── export/               TXT, SRT, DOCX (planned)
 │   ├── data/
-│   │   ├── database/             Tables and migrations
-│   │   ├── repositories/         Read/write access used by features
-│   │   └── models/               Model list, download, checksum check
+│   │   ├── models/               Model list, download, checksum check
+│   │   └── database/             Tables and migrations (planned)
 │   └── l10n/                     app_en.arb, app_hi.arb
 ├── packages/
 │   ├── whisper_engine/           whisper.cpp + Dart bindings (FFI)
-│   └── audio_decoder/            Media file to 16 kHz mono audio
-│       ├── android/              Uses Android MediaCodec
-│       └── windows/              Uses Windows Media Foundation
-├── android/                      Android project, permissions, service
-├── windows/                      Windows project and installer settings
-├── assets/                       Icons and a Devanagari font
+│   │   ├── src/                  Small C API over whisper.cpp
+│   │   └── third_party/          whisper.cpp v1.9.6 (git submodule)
+│   └── audio_decoder/            Media file to 16 kHz mono audio (planned)
+├── android/                      Android project
+├── windows/                      Windows project
+├── assets/samples/               Sample clips and their licences
 ├── test/                         Unit and screen tests
-├── integration_test/             Full-flow tests on real devices
-├── test_audio/                   Short Hindi, English and mixed samples
-└── .github/workflows/            Automatic tests, APK/AAB and Windows builds
+├── tool/engine_test/             Accuracy and speed test
+└── .github/workflows/            Automatic tests, Android and Windows builds
 ```
 
-Each feature folder has `ui/` (screens), `logic/` (state) and, where needed,
-`domain/` (rules and interfaces).
+Each feature folder has `ui/` (screens) and `logic/` (state) as needed.
 
-## 6. Database
+The engine is compiled once per CPU type and the fastest version the device
+supports is chosen at startup. One build would be slow on new devices or crash on
+old ones.
+
+## 6. Database *(planned)*
 
 | Table | Fields |
 |---|---|
@@ -121,16 +144,19 @@ stored separately as key-value settings.
 
 ## 7. Speech models
 
-Downloaded on first run, not packed into the installer. Sizes are approximate.
+Downloaded on first run, not packed into the installer.
 
-| Option | Model | Download | Intended for |
-|---|---|---|---|
-| Fast | base | 140 MB | Clear English, older phones |
-| Balanced | small | 470 MB | Most phones |
-| Accurate | large-v3-turbo, compressed (q5) | 550 MB | Hindi, PCs, high-end phones |
+| Option | Model | Download |
+|---|---|---|
+| Fast | base (q8_0) | 82 MB |
+| Balanced | small (q8_0) | 264 MB |
+| Accurate | large-v3-turbo (q8_0) | 874 MB |
+
+Accuracy testing is in progress. So far: `base` works for English but is unusable
+for Hindi. The compressed `q8_0` files are used because, on the test machine,
+large-v3-turbo ran about 4.5 times faster as `q8_0` than as the smaller `q5_0`.
 
 Only multilingual models are used; the `.en` versions cannot transcribe Hindi.
-The recommended default per device must be set by measuring in phase 1.
 
 ## 8. Permissions and packaging
 
@@ -142,18 +168,16 @@ The recommended default per device must be set by measuring in phase 1.
 
 ## 9. Build order
 
-1. **Engine test:** transcribe sample Hindi and English files on a real phone and
-   PC; measure speed and accuracy. Confirms or changes the engine choice.
+1. **Engine test:** accuracy measured on public recordings. Speed on a real phone
+   and PC is still to be measured.
 2. **Core app:** record, import, transcribe, save, view.
-3. **Editing and export:** edit, playback sync, search, TXT/SRT/DOCX.
+3. **Editing and export:** edit, playback sync, search, TXT/SRT/DOCX, and the
+   Devanagari/Roman switch.
 4. **Polish:** setup flow, Hindi interface, Windows layout, error handling.
 5. **Release:** signing, installers, store listing, privacy policy.
 
-## 10. Open questions
+## 10. Decisions
 
-1. **Offline or cloud?** This plan assumes offline. Cloud would be faster on weak
-   phones, but needs internet, costs money per use, and sends audio to a provider.
-2. **Mixed Hindi and English in one sentence (Hinglish)?** Whisper handles this
-   less reliably than a single language, so it needs its own tests.
-3. **Hindi script:** Devanagari (नमस्ते) is assumed. Roman script ("namaste")
-   would need an extra conversion step.
+- Speech-to-text runs offline on the device; there is no cloud engine in version 1.
+- Mixed Hindi-English speech is common, so models are judged on it too.
+- Devanagari is the default for Hindi, with Roman letters as an option.
