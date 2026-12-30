@@ -1,0 +1,81 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.4
+  TEST_MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q8_0.bin
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --release --target-platform android-arm64
+      - name: Check that the APK contains the engine
+        run: |
+          unzip -l build/app/outputs/flutter-apk/app-release.apk > files.txt
+          grep lib/arm64-v8a/libwhisper_engine.so files.txt
+          grep lib/arm64-v8a/libggml-cpu- files.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transcript-android
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build windows --release
+      # Runs real speech through the same DLLs that ship with the app.
+      - name: Test the speech engine
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/model.bin" "$TEST_MODEL_URL"
+          app="$GITHUB_WORKSPACE/build/windows/x64/runner/Release"
+          ls "$app"
+          test -f "$app/vcruntime140.dll"
+          export PATH="$(cygpath -u "$app"):$PATH"
+          export WHISPER_ENGINE_LIBRARY="$(cygpath -w "$app/whisper_engine.dll")"
+          export WHISPER_ENGINE_MODEL="$(cygpath -w "$RUNNER_TEMP/model.bin")"
+          cd packages/whisper_engine
+          flutter test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transcript-windows
+          path: build/windows/x64/runner/Release

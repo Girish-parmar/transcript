@@ -1,0 +1,10 @@
+# Sample audio
+
+Short clips for trying the app and for the engine tests. All are 16-bit, 16 kHz,
+mono WAV, cut from public datasets and otherwise unchanged.
+
+| File | Spoken text | Source | Licence |
+|---|---|---|---|
+| `english.wav` | In some areas boiling water for a minute is enough, in others several minutes are needed. | [FLEURS](https://huggingface.co/datasets/google/fleurs), en_us test set, Google | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `hindi.wav` | लड़ाई के आख़िरी दो सालों में, पहले के साथी अब दुश्मन बन गए थे और शीत युद्ध की शुरुआत हो चुकी थी. | FLEURS, hi_in test set | CC BY 4.0 |
+| `mixed.wav` | इस tutorial में हमने custom animation effect options के बारे में सीखा | [MUCS 2021](https://www.openslr.org/104/), Hindi-English test set | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |

@@ -1,0 +1,8 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - packages/whisper_engine/third_party/**
+    - build/**
+    - android/**
+    - windows/**
