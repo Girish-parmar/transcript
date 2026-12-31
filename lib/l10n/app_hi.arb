@@ -84,5 +84,8 @@
   "formatSrtUse": "वीडियो में कैप्शन जोड़ने के लिए",
   "search": "टेक्स्ट खोजें",
   "clearSearch": "खोज मिटाएँ",
-  "noMatches": "कुछ नहीं मिला"
+  "noMatches": "कुछ नहीं मिला",
+  "hindiLetters": "हिंदी की लिपि",
+  "showRoman": "रोमन अक्षरों में दिखाएँ (namaste)",
+  "showDevanagari": "देवनागरी में दिखाएँ (नमस्ते)"
 }

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:transcript/data/database/database.dart';
 import 'package:transcript/data/database/recording_repository.dart';
+import 'package:transcript/data/text/roman.dart';
 import 'package:whisper_engine/whisper_engine.dart';
 
 TranscriptionResult result(List<String> lines) => TranscriptionResult(
@@ -28,7 +29,7 @@ void main() {
 
   setUp(() {
     directory = Directory.systemTemp.createTempSync('audio');
-    database = AppDatabase(NativeDatabase.memory());
+    database = AppDatabase(NativeDatabase.memory(setup: addTextFunctions));
     repository = RecordingRepository(database, directory);
   });
   tearDown(() async {
@@ -130,9 +131,40 @@ void main() {
     expect(await search('m%g'), isEmpty);
   });
 
+  test('search finds Hindi typed in Roman letters', () async {
+    final recording = await add();
+    await save(recording, ['मुझे काम है', 'कल मीटिंग है']);
+    Future<SearchMatch?> search(String text) async =>
+        (await repository.search(text).first).firstOrNull;
+    expect((await search('Meeting'))!.line, 'कल मीटिंग है');
+    expect((await search('kaam'))!.line, 'मुझे काम है');
+
+    final line = (await repository.watchSegments(recording.id).first).first;
+    await repository.editSegment(line, 'mujhe kam h', HindiScript.roman);
+    expect((await search('kam h'))!.roman, 'mujhe kam h');
+    expect((await search('काम'))!.line, 'मुझे काम है');
+  });
+
+  test('corrections in each script', () async {
+    final recording = await add();
+    await save(recording, ['नमस्ते', 'hello']);
+    Future<List<(String, String?)>> stored() async => [
+      for (final s in await repository.watchSegments(recording.id).first)
+        (s.content, s.roman),
+    ];
+    final [hindi, english] = await repository.watchSegments(recording.id).first;
+    await repository.editSegment(hindi, 'namastey', HindiScript.roman);
+    // There is nothing to keep apart in a line without Devanagari.
+    await repository.editSegment(english, 'Hello', HindiScript.roman);
+    expect(await stored(), [('नमस्ते', 'namastey'), ('Hello', null)]);
+    // The old Roman spelling no longer matches a corrected original.
+    await repository.editSegment(hindi, 'नमस्कार');
+    expect(await stored(), [('नमस्कार', null), ('Hello', null)]);
+  });
+
   test('data survives closing the app', () async {
     final file = File('${directory.path}/test.sqlite');
-    var stored = AppDatabase(NativeDatabase(file));
+    var stored = AppDatabase(NativeDatabase(file, setup: addTextFunctions));
     var saved = RecordingRepository(stored, directory);
     final recording = await saved.import(
       'a',
@@ -148,7 +180,7 @@ void main() {
     );
     await stored.close();
 
-    stored = AppDatabase(NativeDatabase(file));
+    stored = AppDatabase(NativeDatabase(file, setup: addTextFunctions));
     saved = RecordingRepository(stored, directory);
     await saved.recover();
     expect((await saved.watchAll().first).single.title, 'a');
@@ -159,11 +191,12 @@ void main() {
     await stored.close();
   });
 
-  test('recordings from the first version are kept after an update', () async {
-    final file = File('${directory.path}/old.sqlite');
-    // The tables exactly as version 0.1.0 created them.
-    final old = sqlite3.open(file.path)
-      ..execute('''
+  for (final version in [1, 2]) {
+    test('recordings survive an update from database $version', () async {
+      final file = File('${directory.path}/old.sqlite');
+      // The tables exactly as version 0.1.0 created them.
+      final old = sqlite3.open(file.path)
+        ..execute('''
         CREATE TABLE recordings (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
           audio_file TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
@@ -181,18 +214,29 @@ void main() {
         INSERT INTO segments VALUES (1, 1, 0, 1000, 'नमस्ते');
         PRAGMA user_version = 1;
       ''');
-    old.close();
-    final updated = AppDatabase(NativeDatabase(file));
-    addTearDown(updated.close);
-    final saved = RecordingRepository(updated, directory);
-    final recording = (await saved.watchAll().first).single;
-    expect(recording.title, 'Old');
-    expect(recording.edited, isFalse);
-    final line = (await saved.watchSegments(1).first).single;
-    await saved.editSegment(line, 'नमस्कार');
-    expect((await saved.watchSegments(1).first).single.content, 'नमस्कार');
-    expect((await saved.find(1))!.edited, isTrue);
-  });
+      // Version 0.2.0 and 0.3.0 had one more column.
+      if (version == 2) {
+        old
+          ..execute(
+            'ALTER TABLE recordings ADD COLUMN edited INTEGER NOT NULL DEFAULT 0',
+          )
+          ..execute('PRAGMA user_version = 2');
+      }
+      old.close();
+      final updated = AppDatabase(
+        NativeDatabase(file, setup: addTextFunctions),
+      );
+      addTearDown(updated.close);
+      final saved = RecordingRepository(updated, directory);
+      final recording = (await saved.watchAll().first).single;
+      expect(recording.title, 'Old');
+      expect(recording.edited, isFalse);
+      final line = (await saved.watchSegments(1).first).single;
+      await saved.editSegment(line, 'नमस्कार');
+      expect((await saved.watchSegments(1).first).single.content, 'नमस्कार');
+      expect((await saved.find(1))!.edited, isTrue);
+    });
+  }
 
   group('after a crash', () {
     Future<Recording> interrupted(

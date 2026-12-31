@@ -115,5 +115,8 @@
   "formatSrtUse": "For adding captions to a video",
   "search": "Search transcripts",
   "clearSearch": "Clear search",
-  "noMatches": "Nothing found"
+  "noMatches": "Nothing found",
+  "hindiLetters": "Hindi letters",
+  "showRoman": "Show in Roman letters (namaste)",
+  "showDevanagari": "Show in Devanagari (नमस्ते)"
 }

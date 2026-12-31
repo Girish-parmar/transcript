@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:whisper_engine/whisper_engine.dart';
 
 import '../../../data/models/speech_model.dart';
+import '../../../data/text/roman.dart';
 
 /// Set at startup.
 final preferencesProvider = Provider<SharedPreferences>(
@@ -15,6 +16,7 @@ class Settings {
     required this.locale,
     required this.language,
     required this.model,
+    required this.script,
     required this.setupDone,
   });
 
@@ -22,6 +24,9 @@ class Settings {
   final Locale? locale;
   final LanguageChoice language;
   final SpeechModel model;
+
+  /// The letters Hindi is shown and exported in.
+  final HindiScript script;
   final bool setupDone;
 }
 
@@ -33,6 +38,7 @@ class SettingsController extends Notifier<Settings> {
   static const _locale = 'locale';
   static const _language = 'language';
   static const _model = 'model';
+  static const _script = 'script';
   static const _setupDone = 'setupDone';
 
   SharedPreferences get _preferences => ref.read(preferencesProvider);
@@ -51,6 +57,9 @@ class SettingsController extends Notifier<Settings> {
           SpeechModel.values.asNameMap()[_preferences.getString(_model)] ??
           // The only model that is usable for Hindi (see docs/ENGINE_TEST.md).
           SpeechModel.accurate,
+      script:
+          HindiScript.values.asNameMap()[_preferences.getString(_script)] ??
+          HindiScript.devanagari,
       setupDone: _preferences.getBool(_setupDone) ?? false,
     );
   }
@@ -71,6 +80,11 @@ class SettingsController extends Notifier<Settings> {
 
   Future<void> setModel(SpeechModel model) async {
     await _preferences.setString(_model, model.name);
+    ref.invalidateSelf();
+  }
+
+  Future<void> setScript(HindiScript script) async {
+    await _preferences.setString(_script, script.name);
     ref.invalidateSelf();
   }
 

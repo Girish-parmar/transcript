@@ -1,5 +1,8 @@
 import 'package:drift/drift.dart';
+import 'package:sqlite3/common.dart';
 import 'package:whisper_engine/whisper_engine.dart' show SpokenLanguage;
+
+import '../text/roman.dart';
 
 part 'database.g.dart';
 
@@ -47,19 +50,39 @@ class Segments extends Table {
   IntColumn get startMs => integer()();
   IntColumn get endMs => integer()();
   TextColumn get content => text()();
+
+  /// The user's own Roman spelling of a line with Devanagari. If null, it is
+  /// worked out from [content] when needed.
+  TextColumn get roman => text().nullable()();
 }
+
+extension SegmentScript on Segment {
+  /// This line as it is shown in [script].
+  Segment inScript(HindiScript script) => script == HindiScript.roman
+      ? copyWith(content: roman ?? toRoman(content))
+      : this;
+}
+
+/// Lets database queries use [toRoman]. Pass it as the "setup" of a database.
+void addTextFunctions(CommonDatabase database) => database.createFunction(
+  functionName: 'to_roman',
+  argumentCount: const AllowedArgumentCount(1),
+  deterministic: true,
+  function: (arguments) => toRoman(arguments.first! as String),
+);
 
 @DriftDatabase(tables: [Recordings, Segments])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (migrator, from, to) async {
       if (from < 2) await migrator.addColumn(recordings, recordings.edited);
+      if (from < 3) await migrator.addColumn(segments, segments.roman);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );

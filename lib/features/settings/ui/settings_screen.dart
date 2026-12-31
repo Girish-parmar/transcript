@@ -16,6 +16,7 @@ class SettingsScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const InterfaceLanguagePicker(),
+          const HindiScriptPicker(),
           const Divider(height: 32),
           const ModelList(),
           const Divider(height: 32),

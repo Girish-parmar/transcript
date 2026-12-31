@@ -50,9 +50,9 @@ The meaning is clear, but निर्धारित is misspelled. Users will 
 
 With the Hindi setting, turbo wrote only 21% (long recordings) to 38% (short clips)
 of the English words in Latin letters and the rest mostly in Devanagari, with no
-clear pattern. So the planned Roman-letter option must convert the Devanagari words
+clear pattern. So the Roman-letter option must convert the Devanagari words
 in a text and leave existing Latin words alone. English words will come out
-spelled by sound unless a word list is added.
+spelled by sound unless they are in the app's word list (`lib/data/text/roman_words.dart`).
 
 ## Speed
 

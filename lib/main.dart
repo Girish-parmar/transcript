@@ -22,7 +22,10 @@ Future<void> main() async {
     AppDatabase(
       driftDatabase(
         name: 'transcripts',
-        native: DriftNativeOptions(databaseDirectory: () async => storage),
+        native: DriftNativeOptions(
+          databaseDirectory: () async => storage,
+          setup: addTextFunctions,
+        ),
       ),
     ),
     Directory(p.join(storage.path, 'audio')),

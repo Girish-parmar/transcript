@@ -10,9 +10,11 @@ import '../../../app/format.dart';
 import '../../../app/router.dart';
 import '../../../data/database/database.dart';
 import '../../../data/database/recording_repository.dart';
+import '../../../data/text/roman.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../importer/logic/audio_source.dart';
 import '../../player/logic/playback_controller.dart';
+import '../../settings/logic/settings.dart';
 import '../../settings/ui/language_pickers.dart';
 import '../../transcript/ui/transcript_screen.dart';
 import '../../transcription/logic/transcription_controller.dart';
@@ -110,7 +112,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final matches = query.isEmpty
         ? [
             for (final recording in recordings ?? <Recording>[])
-              (recording: recording, line: null),
+              (recording: recording, line: null, roman: null),
           ]
         : ref.watch(searchProvider(query)).value;
     final list = _buildList(
@@ -157,6 +159,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required bool empty,
   }) {
     final count = matches?.length ?? 0;
+    final script = ref.watch(settingsProvider.select((s) => s.script));
     return ListView.builder(
       // The keyboard would cover the search results.
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -171,7 +174,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             noMatches: matches?.isEmpty ?? false,
           );
         }
-        final (:recording, :line) = matches![index - 1];
+        final (:recording, line: original, :roman) = matches![index - 1];
+        final line = script == HindiScript.roman && original != null
+            ? roman ?? toRoman(original)
+            : original;
         return ListTile(
           title: Text(recording.title),
           subtitle: Text(

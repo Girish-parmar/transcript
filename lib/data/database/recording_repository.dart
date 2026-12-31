@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:whisper_engine/whisper_engine.dart';
 
+import '../text/roman.dart';
 import 'database.dart';
 
 /// Set at startup, once the app's storage folder is known.
@@ -26,8 +27,9 @@ final searchProvider = StreamProvider.autoDispose
       (ref, text) => ref.watch(recordingRepositoryProvider).search(text),
     );
 
-/// [line] is the first matching line, or null if only the title matches.
-typedef SearchMatch = ({Recording recording, String? line});
+/// [line] is the first matching line, or null if only the title matches. [roman]
+/// is the user's own spelling of it, if there is one.
+typedef SearchMatch = ({Recording recording, String? line, String? roman});
 
 final recordingProvider = StreamProvider.autoDispose.family<Recording?, int>(
   (ref, id) => ref.watch(recordingRepositoryProvider).watch(id),
@@ -64,19 +66,26 @@ class RecordingRepository {
       RegExp('[!%_]'),
       (match) => '!${match[0]}',
     );
+    // Either script finds a line, whichever one is shown.
     return _database
         .customSelect(
           '''
-          SELECT * FROM (
-            SELECT r.*, (
-              SELECT content FROM segments
-              WHERE recording_id = r.id AND content LIKE ?1 ESCAPE '!'
-              ORDER BY start_ms LIMIT 1
-            ) AS line
-            FROM recordings r WHERE r.status <> ?2
+          SELECT r.*, s.content AS line, s.roman AS line_roman
+          FROM recordings r
+          LEFT JOIN segments s ON s.id = (
+            SELECT id FROM segments
+            WHERE recording_id = r.id AND (
+              content LIKE ?1 ESCAPE '!'
+              OR COALESCE(roman, to_roman(content)) LIKE ?1 ESCAPE '!'
+            )
+            ORDER BY start_ms LIMIT 1
           )
-          WHERE line IS NOT NULL OR title LIKE ?1 ESCAPE '!'
-          ORDER BY created_at DESC, id DESC
+          WHERE r.status <> ?2 AND (
+            s.id IS NOT NULL
+            OR r.title LIKE ?1 ESCAPE '!'
+            OR to_roman(r.title) LIKE ?1 ESCAPE '!'
+          )
+          ORDER BY r.created_at DESC, r.id DESC
           ''',
           variables: [
             Variable('%$escaped%'),
@@ -91,6 +100,7 @@ class RecordingRepository {
               (
                 recording: _database.recordings.map(row.data),
                 line: row.readNullable<String>('line'),
+                roman: row.readNullable<String>('line_roman'),
               ),
           ],
         );
@@ -202,16 +212,29 @@ class RecordingRepository {
 
   /// Saves the user's correction of one line. An empty line is kept, but not
   /// shown, so it can still be filled in again.
-  Future<void> editSegment(Segment segment, String content) =>
-      _database.transaction(() async {
-        await (_database.update(_database.segments)
-              ..where((s) => s.id.equals(segment.id)))
-            .write(SegmentsCompanion(content: Value(content)));
-        await _update(
-          segment.recordingId,
-          const RecordingsCompanion(edited: Value(true)),
-        );
-      });
+  ///
+  /// [segment] is the stored line and [text] what the user typed in [script].
+  /// Text in Roman letters cannot be turned back into Devanagari, so it is kept
+  /// next to the original.
+  Future<void> editSegment(
+    Segment segment,
+    String text, [
+    HindiScript script = HindiScript.devanagari,
+  ]) => _database.transaction(() async {
+    final spelling =
+        script == HindiScript.roman && hasDevanagari(segment.content);
+    await (_database.update(
+      _database.segments,
+    )..where((s) => s.id.equals(segment.id))).write(
+      spelling
+          ? SegmentsCompanion(roman: Value(text))
+          : SegmentsCompanion(content: Value(text), roman: const Value(null)),
+    );
+    await _update(
+      segment.recordingId,
+      const RecordingsCompanion(edited: Value(true)),
+    );
+  });
 
   Future<void> _deleteSegments(int id) => (_database.delete(
     _database.segments,

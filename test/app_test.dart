@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -190,7 +191,7 @@ void main() {
     played = [];
     exporter = FakeExporter();
     playbackBroken = false;
-    database = AppDatabase(NativeDatabase.memory());
+    database = AppDatabase(NativeDatabase.memory(setup: addTextFunctions));
     repository = RecordingRepository(
       database,
       Directory('${directory.path}/audio'),
@@ -613,6 +614,39 @@ void main() {
     await tap(tester, find.text('Share'));
     expect(exporter.shared.single.name, 'talk.srt');
     expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('shows, edits and exports Hindi in Roman letters', (
+    tester,
+  ) async {
+    await openTranscript(tester);
+    await tap(tester, find.byIcon(Icons.adaptive.more));
+    await tap(tester, find.text('Show in Roman letters (namaste)'));
+    expect(find.text('namaste duniya'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Save or share'));
+    await tap(tester, find.text('Text (.txt)'));
+    await tap(tester, find.text('Save'));
+    expect(utf8.decode(exporter.saved.single.bytes), 'namaste duniya');
+
+    await tap(tester, find.byTooltip('Edit text'));
+    await tester.enterText(find.byType(TextField), 'namastey duniya');
+    await tap(tester, find.text('Done'));
+    expect(find.text('namastey duniya'), findsOneWidget);
+
+    // The original is untouched, and the choice is remembered.
+    await tap(tester, find.byIcon(Icons.adaptive.more));
+    await tap(tester, find.text('Show in Devanagari (नमस्ते)'));
+    expect(find.text('नमस्ते दुनिया'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text('नमस्ते'));
+    await tap(tester, find.text('namaste').last);
+    await tester.pageBack();
+    await settle(tester);
+    await tap(tester, find.text('talk.mp3'));
+    expect(find.text('namastey duniya'), findsOneWidget);
   });
 
   testWidgets('cancelled or failed saving keeps the choices open', (

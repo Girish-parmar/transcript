@@ -3,8 +3,8 @@
 **Status: usable, unfinished.** Works today: recording, importing MP3, M4A and WAV,
 offline transcription, audio playback that follows the text, and saved transcripts that
 can be searched, corrected, renamed, deleted, and saved or shared as text, subtitles or
-Word files. Not built yet: Roman-letter Hindi.
-Items marked *(planned)* do not exist.
+Word files. Hindi can be shown in Devanagari or Roman letters. Not built yet: installers,
+store release, and the items below marked *(planned)*.
 
 ## Build and run
 
@@ -114,6 +114,7 @@ transcript/
 │   │   └── export/               TXT, SRT and Word files, saving and sharing
 │   ├── data/
 │   │   ├── models/               Model list, download, checksum check
+│   │   ├── text/                 Hindi in Roman letters
 │   │   └── database/             Tables, saved recordings, crash recovery
 │   ├── platform/                 Keeps Android work running in the background
 │   └── l10n/                     app_en.arb, app_hi.arb
@@ -143,7 +144,7 @@ old ones.
 | Table | Fields |
 |---|---|
 | `recordings` | id, title, audio_file, source, status, created_at, duration_ms, language, model, time_taken_ms, edited |
-| `segments` | id, recording_id, start_ms, end_ms, content |
+| `segments` | id, recording_id, start_ms, end_ms, content, roman |
 
 `status` is one of recording, pending, running, done, failed. After changing a table
 in `lib/data/database/database.dart`, raise `schemaVersion`, add the upgrade step, and run
@@ -191,7 +192,7 @@ get a new version. To sign on your own computer, set `ANDROID_KEYSTORE_FILE` and
 1. **Engine test:** accuracy measured on public recordings. Speed on a real phone
    and PC is still to be measured.
 2. **Core app:** record, import, transcribe, save, view.
-3. **Editing and export:** done except the Devanagari/Roman switch.
+3. **Editing and export:** done.
 4. **Polish:** setup flow, Hindi interface, Windows layout, error handling.
 5. **Release:** signing, installers, store listing, privacy policy.
 
@@ -199,4 +200,6 @@ get a new version. To sign on your own computer, set `ANDROID_KEYSTORE_FILE` and
 
 - Speech-to-text runs offline on the device; there is no cloud engine in version 1.
 - Mixed Hindi-English speech is common, so models are judged on it too.
-- Devanagari is the default for Hindi, with Roman letters as an option.
+- Devanagari is the default for Hindi, with Roman letters as an option. The text is stored
+  as transcribed and converted when shown, by rules and word lists in `lib/data/text/`.
+  Add missing words to `roman_words.dart`.

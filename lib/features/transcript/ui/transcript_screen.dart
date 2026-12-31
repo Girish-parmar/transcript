@@ -6,11 +6,13 @@ import 'package:whisper_engine/whisper_engine.dart';
 
 import '../../../data/database/database.dart';
 import '../../../data/database/recording_repository.dart';
+import '../../../data/text/roman.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../export/logic/transcript_file.dart';
 import '../../export/ui/export_dialog.dart';
 import '../../player/logic/playback_controller.dart';
 import '../../player/ui/player_bar.dart';
+import '../../settings/logic/settings.dart';
 import '../../transcription/ui/run_transcription.dart';
 import 'transcript_line.dart';
 
@@ -35,7 +37,7 @@ class TranscriptScreen extends ConsumerWidget {
   }
 }
 
-enum _Action { copy, transcribeAgain, rename, delete }
+enum _Action { copy, script, transcribeAgain, rename, delete }
 
 /// The text of a recording. Also shown beside the list in wide windows.
 class TranscriptView extends ConsumerStatefulWidget {
@@ -121,7 +123,10 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final segments = ref.watch(segmentsProvider(recording.id)).value ?? [];
+    final originals = ref.watch(segmentsProvider(recording.id)).value ?? [];
+    final script = ref.watch(settingsProvider.select((s) => s.script));
+    final segments = [for (final line in originals) line.inScript(script)];
+    final hindi = originals.any((line) => hasDevanagari(line.content));
     final lines = _editing
         ? segments
         : [
@@ -149,7 +154,7 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
                       child: Text(l10n.done),
                     ),
                   ]
-                : _buildActions(l10n, segments, lines),
+                : _buildActions(l10n, segments, lines, hindi ? script : null),
           ),
         ),
         const Divider(height: 1),
@@ -166,8 +171,8 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
               : lines.isEmpty
               ? Center(child: Text(l10n.noSpeech))
               : _editing
-              ? _buildLines(lines)
-              : SelectionArea(child: _buildLines(lines)),
+              ? _buildLines(lines, originals, script)
+              : SelectionArea(child: _buildLines(lines, originals, script)),
         ),
         PlayerBar(recording: recording),
       ],
@@ -178,6 +183,7 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
     AppLocalizations l10n,
     List<Segment> segments,
     List<Segment> lines,
+    HindiScript? script,
   ) {
     final done = recording.status == RecordingStatus.done;
     return [
@@ -202,6 +208,14 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
       PopupMenuButton<_Action>(
         onSelected: (action) => switch (action) {
           _Action.copy => _copy(lines),
+          _Action.script =>
+            ref
+                .read(settingsProvider.notifier)
+                .setScript(
+                  script == HindiScript.roman
+                      ? HindiScript.devanagari
+                      : HindiScript.roman,
+                ),
           _Action.transcribeAgain => _transcribeAgain(),
           _Action.rename => _rename(),
           _Action.delete => _delete(),
@@ -209,6 +223,15 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
         itemBuilder: (_) => [
           if (lines.isNotEmpty)
             PopupMenuItem(value: _Action.copy, child: Text(l10n.copy)),
+          if (script != null)
+            PopupMenuItem(
+              value: _Action.script,
+              child: Text(
+                script == HindiScript.roman
+                    ? l10n.showDevanagari
+                    : l10n.showRoman,
+              ),
+            ),
           if (done)
             PopupMenuItem(
               value: _Action.transcribeAgain,
@@ -221,7 +244,11 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
     ];
   }
 
-  Widget _buildLines(List<Segment> lines) {
+  Widget _buildLines(
+    List<Segment> lines,
+    List<Segment> originals,
+    HindiScript script,
+  ) {
     final provider = playbackControllerProvider(recording.id);
     final repository = ref.read(recordingRepositoryProvider);
     final current = ref.watch(
@@ -237,11 +264,13 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
             .playFrom(Duration(milliseconds: segment.startMs));
         return _editing
             ? EditableTranscriptLine(
-                key: ValueKey(segment.id),
+                key: ValueKey((segment.id, script)),
                 segment: segment,
                 current: index == current,
                 onPlay: play,
-                onSave: (text) => repository.editSegment(segment, text),
+                // While editing, no line is left out.
+                onSave: (text) =>
+                    repository.editSegment(originals[index], text, script),
               )
             : TranscriptLine(
                 key: ValueKey(segment.id),

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:whisper_engine/whisper_engine.dart';
 
+import '../../../data/text/roman.dart';
 import '../../../l10n/app_localizations.dart';
 import '../logic/settings.dart';
 
@@ -28,6 +29,31 @@ class InterfaceLanguagePicker extends ConsumerWidget {
         onChanged: (code) => ref
             .read(settingsProvider.notifier)
             .setLocale(code == null || code.isEmpty ? null : Locale(code)),
+      ),
+    );
+  }
+}
+
+/// Chooses the letters Hindi is shown in.
+class HindiScriptPicker extends ConsumerWidget {
+  const HindiScriptPicker({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(AppLocalizations.of(context).hindiLetters),
+      trailing: DropdownButton<HindiScript>(
+        value: ref.watch(settingsProvider.select((s) => s.script)),
+        items: const [
+          DropdownMenuItem(
+            value: HindiScript.devanagari,
+            child: Text('नमस्ते'),
+          ),
+          DropdownMenuItem(value: HindiScript.roman, child: Text('namaste')),
+        ],
+        onChanged: (script) =>
+            ref.read(settingsProvider.notifier).setScript(script!),
       ),
     );
   }

@@ -737,6 +737,15 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _romanMeta = const VerificationMeta('roman');
+  @override
+  late final GeneratedColumn<String> roman = GeneratedColumn<String>(
+    'roman',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -744,6 +753,7 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
     startMs,
     endMs,
     content,
+    roman,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -795,6 +805,12 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
     } else if (isInserting) {
       context.missing(_contentMeta);
     }
+    if (data.containsKey('roman')) {
+      context.handle(
+        _romanMeta,
+        roman.isAcceptableOrUnknown(data['roman']!, _romanMeta),
+      );
+    }
     return context;
   }
 
@@ -824,6 +840,10 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
         DriftSqlType.string,
         data['${effectivePrefix}content'],
       )!,
+      roman: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}roman'],
+      ),
     );
   }
 
@@ -839,12 +859,17 @@ class Segment extends DataClass implements Insertable<Segment> {
   final int startMs;
   final int endMs;
   final String content;
+
+  /// The user's own Roman spelling of a line with Devanagari. If null, it is
+  /// worked out from [content] when needed.
+  final String? roman;
   const Segment({
     required this.id,
     required this.recordingId,
     required this.startMs,
     required this.endMs,
     required this.content,
+    this.roman,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -854,6 +879,9 @@ class Segment extends DataClass implements Insertable<Segment> {
     map['start_ms'] = Variable<int>(startMs);
     map['end_ms'] = Variable<int>(endMs);
     map['content'] = Variable<String>(content);
+    if (!nullToAbsent || roman != null) {
+      map['roman'] = Variable<String>(roman);
+    }
     return map;
   }
 
@@ -864,6 +892,9 @@ class Segment extends DataClass implements Insertable<Segment> {
       startMs: Value(startMs),
       endMs: Value(endMs),
       content: Value(content),
+      roman: roman == null && nullToAbsent
+          ? const Value.absent()
+          : Value(roman),
     );
   }
 
@@ -878,6 +909,7 @@ class Segment extends DataClass implements Insertable<Segment> {
       startMs: serializer.fromJson<int>(json['startMs']),
       endMs: serializer.fromJson<int>(json['endMs']),
       content: serializer.fromJson<String>(json['content']),
+      roman: serializer.fromJson<String?>(json['roman']),
     );
   }
   @override
@@ -889,6 +921,7 @@ class Segment extends DataClass implements Insertable<Segment> {
       'startMs': serializer.toJson<int>(startMs),
       'endMs': serializer.toJson<int>(endMs),
       'content': serializer.toJson<String>(content),
+      'roman': serializer.toJson<String?>(roman),
     };
   }
 
@@ -898,12 +931,14 @@ class Segment extends DataClass implements Insertable<Segment> {
     int? startMs,
     int? endMs,
     String? content,
+    Value<String?> roman = const Value.absent(),
   }) => Segment(
     id: id ?? this.id,
     recordingId: recordingId ?? this.recordingId,
     startMs: startMs ?? this.startMs,
     endMs: endMs ?? this.endMs,
     content: content ?? this.content,
+    roman: roman.present ? roman.value : this.roman,
   );
   Segment copyWithCompanion(SegmentsCompanion data) {
     return Segment(
@@ -914,6 +949,7 @@ class Segment extends DataClass implements Insertable<Segment> {
       startMs: data.startMs.present ? data.startMs.value : this.startMs,
       endMs: data.endMs.present ? data.endMs.value : this.endMs,
       content: data.content.present ? data.content.value : this.content,
+      roman: data.roman.present ? data.roman.value : this.roman,
     );
   }
 
@@ -924,13 +960,15 @@ class Segment extends DataClass implements Insertable<Segment> {
           ..write('recordingId: $recordingId, ')
           ..write('startMs: $startMs, ')
           ..write('endMs: $endMs, ')
-          ..write('content: $content')
+          ..write('content: $content, ')
+          ..write('roman: $roman')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, recordingId, startMs, endMs, content);
+  int get hashCode =>
+      Object.hash(id, recordingId, startMs, endMs, content, roman);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -939,7 +977,8 @@ class Segment extends DataClass implements Insertable<Segment> {
           other.recordingId == this.recordingId &&
           other.startMs == this.startMs &&
           other.endMs == this.endMs &&
-          other.content == this.content);
+          other.content == this.content &&
+          other.roman == this.roman);
 }
 
 class SegmentsCompanion extends UpdateCompanion<Segment> {
@@ -948,12 +987,14 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
   final Value<int> startMs;
   final Value<int> endMs;
   final Value<String> content;
+  final Value<String?> roman;
   const SegmentsCompanion({
     this.id = const Value.absent(),
     this.recordingId = const Value.absent(),
     this.startMs = const Value.absent(),
     this.endMs = const Value.absent(),
     this.content = const Value.absent(),
+    this.roman = const Value.absent(),
   });
   SegmentsCompanion.insert({
     this.id = const Value.absent(),
@@ -961,6 +1002,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     required int startMs,
     required int endMs,
     required String content,
+    this.roman = const Value.absent(),
   }) : recordingId = Value(recordingId),
        startMs = Value(startMs),
        endMs = Value(endMs),
@@ -971,6 +1013,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     Expression<int>? startMs,
     Expression<int>? endMs,
     Expression<String>? content,
+    Expression<String>? roman,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -978,6 +1021,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
       if (startMs != null) 'start_ms': startMs,
       if (endMs != null) 'end_ms': endMs,
       if (content != null) 'content': content,
+      if (roman != null) 'roman': roman,
     });
   }
 
@@ -987,6 +1031,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     Value<int>? startMs,
     Value<int>? endMs,
     Value<String>? content,
+    Value<String?>? roman,
   }) {
     return SegmentsCompanion(
       id: id ?? this.id,
@@ -994,6 +1039,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
       startMs: startMs ?? this.startMs,
       endMs: endMs ?? this.endMs,
       content: content ?? this.content,
+      roman: roman ?? this.roman,
     );
   }
 
@@ -1015,6 +1061,9 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     if (content.present) {
       map['content'] = Variable<String>(content.value);
     }
+    if (roman.present) {
+      map['roman'] = Variable<String>(roman.value);
+    }
     return map;
   }
 
@@ -1025,7 +1074,8 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
           ..write('recordingId: $recordingId, ')
           ..write('startMs: $startMs, ')
           ..write('endMs: $endMs, ')
-          ..write('content: $content')
+          ..write('content: $content, ')
+          ..write('roman: $roman')
           ..write(')'))
         .toString();
   }
@@ -1483,6 +1533,7 @@ typedef $$SegmentsTableCreateCompanionBuilder = SegmentsCompanion Function({
   required int startMs,
   required int endMs,
   required String content,
+  Value<String?> roman,
 });
 typedef $$SegmentsTableUpdateCompanionBuilder = SegmentsCompanion Function({
   Value<int> id,
@@ -1490,6 +1541,7 @@ typedef $$SegmentsTableUpdateCompanionBuilder = SegmentsCompanion Function({
   Value<int> startMs,
   Value<int> endMs,
   Value<String> content,
+  Value<String?> roman,
 });
 
 final class $$SegmentsTableReferences
@@ -1540,6 +1592,11 @@ class $$SegmentsTableFilterComposer
 
   ColumnFilters<String> get content => $composableBuilder(
     column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get roman => $composableBuilder(
+    column: $table.roman,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1596,6 +1653,11 @@ class $$SegmentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get roman => $composableBuilder(
+    column: $table.roman,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$RecordingsTableOrderingComposer get recordingId {
     final $$RecordingsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -1640,6 +1702,9 @@ class $$SegmentsTableAnnotationComposer
 
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<String> get roman =>
+      $composableBuilder(column: $table.roman, builder: (column) => column);
 
   $$RecordingsTableAnnotationComposer get recordingId {
     final $$RecordingsTableAnnotationComposer composer = $composerBuilder(
@@ -1698,12 +1763,14 @@ class $$SegmentsTableTableManager
                 Value<int> startMs = const Value.absent(),
                 Value<int> endMs = const Value.absent(),
                 Value<String> content = const Value.absent(),
+                Value<String?> roman = const Value.absent(),
               }) => SegmentsCompanion(
                 id: id,
                 recordingId: recordingId,
                 startMs: startMs,
                 endMs: endMs,
                 content: content,
+                roman: roman,
               ),
           createCompanionCallback:
               ({
@@ -1712,12 +1779,14 @@ class $$SegmentsTableTableManager
                 required int startMs,
                 required int endMs,
                 required String content,
+                Value<String?> roman = const Value.absent(),
               }) => SegmentsCompanion.insert(
                 id: id,
                 recordingId: recordingId,
                 startMs: startMs,
                 endMs: endMs,
                 content: content,
+                roman: roman,
               ),
           withReferenceMapper: (p0) => p0
               .map(
