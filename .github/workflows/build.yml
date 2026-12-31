@@ -42,7 +42,36 @@ jobs:
           cmake -S packages/audio_decoder/src -B "$RUNNER_TEMP/audio"
           cmake --build "$RUNNER_TEMP/audio"
           ctest --test-dir "$RUNNER_TEMP/audio" --output-on-failure
-      - run: flutter build apk --release --target-platform android-arm64
+      # Without the secrets, a throwaway key is used. Such an APK cannot update an
+      # app that is already installed.
+      - name: Prepare the signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          file="$RUNNER_TEMP/signing.jks"
+          if [ -n "$KEYSTORE" ] && [ -n "$PASSWORD" ]; then
+            echo "$KEYSTORE" | base64 --decode --ignore-garbage > "$file"
+            echo "PERMANENT_KEY=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Signing secrets are not set. This APK cannot update an installed app."
+            PASSWORD=throwaway
+            keytool -genkeypair -keystore "$file" -storetype PKCS12 -storepass "$PASSWORD" \
+              -alias transcript -keyalg RSA -keysize 2048 -dname "CN=Throwaway"
+          fi
+          echo "ANDROID_KEYSTORE_FILE=$file" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+      # Android only installs an update with the same or a higher build number.
+      - run: flutter build apk --release --target-platform android-arm64 --build-number ${{ github.run_number }}
+      - name: Check the signature
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee certificate.txt
+          if [ "$PERMANENT_KEY" = true ]; then
+            grep a85194ecc088e396175803e0c384696ef030b2e8a0ea6f29507e54771f63e62b certificate.txt
+          else
+            grep CN=Throwaway certificate.txt
+          fi
       - name: Check that the APK contains the engine
         run: |
           unzip -l build/app/outputs/flutter-apk/app-release.apk > files.txt

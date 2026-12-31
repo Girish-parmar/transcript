@@ -175,6 +175,14 @@ Only multilingual models are used; the `.en` versions cannot transcribe Hindi.
 | Output | APK for testing, AAB for Google Play | MSIX or EXE installer |
 | Signing | Upload key | Code-signing certificate, to reduce SmartScreen warnings |
 
+**Android signing key.** Android only accepts an update signed with the same key as the
+installed app. The key is not in this repository. GitHub builds read it from two
+repository secrets, `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. Without
+them, a build uses a throwaway key and cannot update an installed app. Keep a private
+backup: if the key is lost, users must uninstall the app, and lose their recordings, to
+get a new version. To sign on your own computer, set `ANDROID_KEYSTORE_FILE` and
+`ANDROID_KEYSTORE_PASSWORD` before `flutter build apk --release`.
+
 ## 9. Build order
 
 1. **Engine test:** accuracy measured on public recordings. Speed on a real phone
