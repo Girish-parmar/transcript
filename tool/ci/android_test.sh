@@ -32,8 +32,15 @@ screens=$(mktemp)
   done
 ) &
 watcher=$!
-flutter test integration_test/app_test.dart -d emulator-5554
+adb logcat -c
+timeout 20m flutter test integration_test/app_test.dart -d emulator-5554
 result=$?
+if [ $result != 0 ]; then
+  [ $result = 124 ] && echo "The test hung."
+  echo "On screen: $(adb shell dumpsys window | grep mCurrentFocus)"
+  echo "App running as: $(adb shell pidof $package)"
+  adb logcat -d | grep -E "flutter|$package|AndroidRuntime|FATAL|ANR|DEBUG  *:" | tail -200
+fi
 kill $watcher
 echo "Background service states seen:"
 sort "$services" | uniq -c

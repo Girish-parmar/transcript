@@ -82,4 +82,26 @@ void main() {
     await download.timeout(const Duration(seconds: 10));
     expect(directory.listSync(), isEmpty);
   });
+
+  for (final answered in [false, true]) {
+    test('gives up on a server that goes silent '
+        '${answered ? 'midway' : 'before answering'}', () async {
+      serve((response) async {
+        if (!answered) return;
+        response.add(content);
+        await response.flush();
+      });
+      await expectLater(
+        store
+            .download(
+              model,
+              source: source,
+              patience: const Duration(milliseconds: 500),
+            )
+            .timeout(const Duration(seconds: 10)),
+        throwsA(isA<ModelDownloadException>()),
+      );
+      expect(directory.listSync(), isEmpty);
+    });
+  }
 }

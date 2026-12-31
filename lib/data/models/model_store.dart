@@ -31,7 +31,8 @@ class ModelStore {
 
   /// Downloads [model], replacing any earlier copy.
   ///
-  /// [source] and [sha256] exist for tests. Completing [cancelled] stops the
+  /// Gives up when the server is silent for [patience]. [source] and [sha256]
+  /// exist for tests. Completing [cancelled] stops the
   /// download with a [ModelDownloadException].
   Future<void> download(
     SpeechModel model, {
@@ -39,6 +40,7 @@ class ModelStore {
     Future<void>? cancelled,
     Uri? source,
     String? sha256,
+    Duration patience = const Duration(seconds: 60),
   }) async {
     await directory.create(recursive: true);
     final target = fileFor(model);
@@ -47,8 +49,10 @@ class ModelStore {
       ..connectionTimeout = const Duration(seconds: 30);
     unawaited(cancelled?.then((_) => client.close(force: true)));
     try {
-      final request = await client.getUrl(source ?? model.url);
-      final response = await request.close();
+      final request = await client
+          .getUrl(source ?? model.url)
+          .timeout(patience);
+      final response = await request.close().timeout(patience);
       if (response.statusCode != HttpStatus.ok) {
         throw ModelDownloadException('Server replied ${response.statusCode}.');
       }
@@ -59,7 +63,7 @@ class ModelStore {
       final output = partial.openWrite();
       try {
         await output.addStream(
-          response.timeout(const Duration(seconds: 60)).map((chunk) {
+          response.timeout(patience).map((chunk) {
             hasher.add(chunk);
             received += chunk.length;
             onProgress?.call((received / model.bytes).clamp(0, 1).toDouble());
