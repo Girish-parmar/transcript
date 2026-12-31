@@ -107,7 +107,7 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
   };
   read_format(format.get());
 
-  std::unique_ptr<Resampler> resampler;
+  Converter converter;
   std::vector<float> converted;
   bool input_done = false;
   int idle = 0;
@@ -140,10 +140,7 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
     idle = 0;
     if (index == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
       const Format changed(AMediaCodec_getOutputFormat(codec.get()), AMediaFormat_delete);
-      const int32_t old_rate = rate, old_channels = channels;
       read_format(changed.get());
-      // Files that change format halfway are rare; refuse rather than distort.
-      if (resampler && (rate != old_rate || channels != old_channels)) return AD_UNSUPPORTED;
       continue;
     }
     if (index == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) continue;
@@ -152,7 +149,6 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
     if (output.size > 0) {
       const int width = bytes_per_sample(encoding);
       if (width == 0 || !Resampler::supports(rate, channels)) return AD_UNSUPPORTED;
-      if (!resampler) resampler = std::make_unique<Resampler>(rate, channels);
       size_t capacity = 0;
       const uint8_t* data =
           AMediaCodec_getOutputBuffer(codec.get(), index, &capacity) + output.offset;
@@ -161,15 +157,13 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
       for (size_t i = 0; i < converted.size(); i++) {
         converted[i] = read_sample(data + i * width, encoding);
       }
-      resampler->add(converted.data(), frames);
+      converter.add(rate, channels, converted.data(), frames);
     }
     AMediaCodec_releaseOutputBuffer(codec.get(), index, false);
     if (output.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) break;
   }
   AMediaCodec_stop(codec.get());
-  if (!resampler) return AD_NO_AUDIO;
-  resampler->finish();
-  return export_samples(resampler->output(), samples, count);
+  return export_samples(converter.finish(), samples, count);
 }
 
 }  // namespace

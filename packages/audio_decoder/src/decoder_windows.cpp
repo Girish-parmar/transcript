@@ -69,7 +69,7 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
     return AD_UNSUPPORTED;
   }
   reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
-  if (FAILED(reader->SetStreamSelection(kAudio, TRUE))) return AD_UNSUPPORTED;
+  if (failed(reader->SetStreamSelection(kAudio, TRUE), "select audio")) return AD_UNSUPPORTED;
 
   ComPtr<IMFMediaType> wanted;
   if (FAILED(MFCreateMediaType(&wanted)) ||
@@ -80,7 +80,7 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
   }
   UINT32 rate = 0, channels = 0;
   if (!read_format(reader.Get(), &rate, &channels)) return AD_UNSUPPORTED;
-  Resampler resampler(static_cast<int>(rate), static_cast<int>(channels));
+  Converter converter;
 
   while (true) {
     DWORD flags = 0;
@@ -89,13 +89,10 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
         (flags & MF_SOURCE_READERF_ERROR)) {
       return AD_UNSUPPORTED;
     }
-    if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
-      // Files that change format halfway are rare; refuse rather than distort.
-      UINT32 new_rate = 0, new_channels = 0;
-      if (!read_format(reader.Get(), &new_rate, &new_channels) || new_rate != rate ||
-          new_channels != channels) {
-        return AD_UNSUPPORTED;
-      }
+    // The new format already applies to the sample returned with this flag.
+    if ((flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) &&
+        !read_format(reader.Get(), &rate, &channels)) {
+      return AD_UNSUPPORTED;
     }
     if (sample) {
       ComPtr<IMFMediaBuffer> buffer;
@@ -106,7 +103,8 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
         return AD_UNSUPPORTED;
       }
       try {
-        resampler.add(reinterpret_cast<const float*>(data), length / (sizeof(float) * channels));
+        converter.add(static_cast<int>(rate), static_cast<int>(channels),
+                      reinterpret_cast<const float*>(data), length / (sizeof(float) * channels));
       } catch (...) {
         buffer->Unlock();
         throw;
@@ -115,8 +113,7 @@ int32_t decode(const char* path, float** samples, int64_t* count) {
     }
     if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
   }
-  resampler.finish();
-  return export_samples(resampler.output(), samples, count);
+  return export_samples(converter.finish(), samples, count);
 }
 
 }  // namespace

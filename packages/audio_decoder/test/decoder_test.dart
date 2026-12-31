@@ -30,11 +30,13 @@ void main() {
     'system decoder',
     () {
       for (final (file, original) in [
-        ('english.m4a', 'english.wav'),
-        ('hindi.mp3', 'hindi.wav'),
+        ('$_samples/english.m4a', 'english.wav'),
+        ('$_samples/hindi.mp3', 'hindi.wav'),
+        // Stereo at 44.1 kHz, as most phones record.
+        ('test/data/stereo.m4a', 'hindi.wav'),
       ]) {
         test('$file sounds like its original', () async {
-          final decoded = await decodeAudioFile('$_samples/$file');
+          final decoded = await decodeAudioFile(file);
           final expected = await decodeAudioFile('$_originals/$original');
           expect(decoded.length, closeTo(expected.length, 3200));
           expect(similarity(expected, decoded), greaterThan(0.9));

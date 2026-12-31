@@ -12,3 +12,4 @@ in different formats so that trying them also tries each decoder.
 Changes made: `english.m4a` and `hindi.mp3` were converted from WAV; `mixed.wav` was
 cut from a longer recording. The WAV versions of the first two are in
 `packages/whisper_engine/test/data/` and are used by the engine tests.
+`packages/audio_decoder/test/data/stereo.m4a` is the Hindi clip in another format.

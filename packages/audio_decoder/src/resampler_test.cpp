@@ -50,6 +50,16 @@ int main() {
       }
     }
   }
+  // Half a second of 16 kHz mono, then half a second of 32 kHz stereo.
+  Converter converter;
+  const std::vector<float> first(8000, 0.25f), second(32000, 0.25f);
+  converter.add(16000, 1, first.data(), 8000);
+  converter.add(32000, 2, second.data(), 16000);
+  const std::vector<float>& joined = converter.finish();
+  if (joined.size() != 16000 || joined[4000] != 0.25f || std::abs(joined[12000] - 0.25f) > 0.001f) {
+    std::printf("FAILED format change: length %zu\n", joined.size());
+    failures++;
+  }
   std::printf(failures ? "%d failures\n" : "resampler ok\n", failures);
   return failures ? 1 : 0;
 }

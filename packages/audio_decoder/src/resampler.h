@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <numeric>
 #include <vector>
 
@@ -94,6 +95,45 @@ class Resampler {
   size_t skip_ = 0;  // Input still to be dropped once it arrives.
   std::vector<float> filters_;
   std::vector<float> input_;
+  std::vector<float> output_;
+};
+
+// Joins decoded audio into one 16 kHz mono result, even if its format changes on
+// the way. Decoders do this at the start of some AAC files: the real rate is only
+// known once decoding begins.
+class Converter {
+ public:
+  // Returns false if the format is not supported.
+  bool add(int rate, int channels, const float* interleaved, size_t frames) {
+    if (!Resampler::supports(rate, channels)) return false;
+    if (!resampler_ || rate != rate_ || channels != channels_) {
+      flush();
+      resampler_ = std::make_unique<Resampler>(rate, channels);
+      rate_ = rate;
+      channels_ = channels;
+    }
+    resampler_->add(interleaved, frames);
+    return true;
+  }
+
+  // Call once after the last add.
+  const std::vector<float>& finish() {
+    flush();
+    return output_;
+  }
+
+ private:
+  void flush() {
+    if (!resampler_) return;
+    resampler_->finish();
+    const std::vector<float>& part = resampler_->output();
+    output_.insert(output_.end(), part.begin(), part.end());
+    resampler_.reset();
+  }
+
+  int rate_ = 0;
+  int channels_ = 0;
+  std::unique_ptr<Resampler> resampler_;
   std::vector<float> output_;
 };
 
