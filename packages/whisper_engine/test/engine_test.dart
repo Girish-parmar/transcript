@@ -8,6 +8,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:audio_decoder/audio_decoder.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:whisper_engine/whisper_engine.dart';
@@ -20,7 +21,7 @@ void main() {
       : null;
 
   Float32List sample(String name) =>
-      readWav(File('../../assets/samples/$name.wav').readAsBytesSync());
+      readWav(File('test/data/$name.wav').readAsBytesSync());
 
   group('whisper.cpp', skip: skip, () {
     test('Auto chooses only between Hindi and English', () {

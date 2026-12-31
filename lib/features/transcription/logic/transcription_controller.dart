@@ -1,39 +1,30 @@
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:audio_decoder/audio_decoder.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:whisper_engine/whisper_engine.dart';
 
+import '../../../data/database/database.dart';
+import '../../../data/database/recording_repository.dart';
 import '../../../data/models/model_controller.dart';
 import '../../../data/models/speech_model.dart';
+import '../../../platform/background_work.dart';
 import '../../settings/logic/settings.dart';
 
-class Transcript {
-  const Transcript({
-    required this.title,
-    required this.result,
-    required this.audioLength,
-    required this.timeTaken,
-  });
-
-  final String title;
-  final TranscriptionResult result;
-  final Duration audioLength;
-  final Duration timeTaken;
-
-  String get text => result.segments.map((segment) => segment.text).join('\n');
+enum TranscriptionOutcome {
+  done,
+  cancelled,
+  unsupportedAudio,
+  noAudio,
+  outOfMemory,
+  modelLoad,
+  failed,
 }
 
-enum TranscriptionFailure { unsupportedAudio, modelLoad, transcription }
-
 class TranscriptionState {
-  const TranscriptionState({
-    this.transcripts = const [],
-    this.busy = false,
-    this.progress = 0,
-  });
+  const TranscriptionState({this.busy = false, this.progress = 0});
 
-  /// Newest first. Kept in memory only, until the database is added.
-  final List<Transcript> transcripts;
   final bool busy;
   final double progress;
 }
@@ -42,6 +33,12 @@ class TranscriptionState {
 final engineLoaderProvider =
     Provider<Future<TranscriptionEngine> Function(String modelPath)>(
       (ref) => WhisperEngine.load,
+    );
+
+/// Reads an audio file as 16 kHz mono samples. Replaced in tests.
+final audioDecoderProvider =
+    Provider<Future<Float32List> Function(String path)>(
+      (ref) => decodeAudioFile,
     );
 
 final transcriptionControllerProvider =
@@ -73,59 +70,89 @@ class TranscriptionController extends Notifier<TranscriptionState> {
     return engine;
   }
 
-  /// Transcribes a WAV file with the current settings and adds the result to
-  /// the list. Returns the reason if it fails, or null if it finishes or is
-  /// cancelled.
-  Future<TranscriptionFailure?> transcribe(String title, Uint8List wav) async {
-    if (state.busy) return null;
+  /// Transcribes a saved recording with the current settings and saves the
+  /// result. If it does not finish, the audio and any earlier transcript stay.
+  Future<TranscriptionOutcome> transcribe(
+    Recording recording, {
+    required String notification,
+  }) async {
+    if (state.busy) return TranscriptionOutcome.cancelled;
     _cancelled = false;
-    final transcripts = state.transcripts;
-    final settings = ref.read(settingsProvider);
+    state = const TranscriptionState(busy: true);
+    final repository = ref.read(recordingRepositoryProvider);
+    final background = ref.read(backgroundWorkProvider);
+    final hadTranscript = recording.language != null;
+    var outcome = TranscriptionOutcome.failed;
+    try {
+      await repository.setStatus(recording.id, RecordingStatus.running);
+      await background.startTranscribing(notification);
+      outcome = await _run(recording, repository);
+    } finally {
+      await background.stop();
+      if (outcome != TranscriptionOutcome.done) {
+        await repository.setStatus(recording.id, switch (outcome) {
+          _ when hadTranscript => RecordingStatus.done,
+          TranscriptionOutcome.cancelled => RecordingStatus.pending,
+          _ => RecordingStatus.failed,
+        });
+      }
+      state = const TranscriptionState();
+    }
+    return outcome;
+  }
 
+  Future<TranscriptionOutcome> _run(
+    Recording recording,
+    RecordingRepository repository,
+  ) async {
+    final settings = ref.read(settingsProvider);
     final Float32List samples;
     try {
-      samples = readWav(wav);
-    } on WavFormatException {
-      return TranscriptionFailure.unsupportedAudio;
+      samples = await ref.read(audioDecoderProvider)(
+        repository.audioFile(recording).path,
+      );
+    } on AudioDecodeException catch (error) {
+      return switch (error.reason) {
+        AudioDecodeFailure.unsupported => TranscriptionOutcome.unsupportedAudio,
+        AudioDecodeFailure.noAudio => TranscriptionOutcome.noAudio,
+        AudioDecodeFailure.outOfMemory => TranscriptionOutcome.outOfMemory,
+      };
+    } on FileSystemException {
+      return TranscriptionOutcome.unsupportedAudio;
     }
+    await repository.setDuration(
+      recording.id,
+      Duration(milliseconds: samples.length ~/ 16),
+    );
+    if (_cancelled) return TranscriptionOutcome.cancelled;
 
-    state = TranscriptionState(transcripts: transcripts, busy: true);
-    var finished = transcripts;
+    final TranscriptionEngine engine;
     try {
-      final TranscriptionEngine engine;
-      try {
-        engine = await _loadEngine(settings.model);
-      } on TranscriptionException {
-        return TranscriptionFailure.modelLoad;
-      }
-      if (_cancelled) return null;
+      engine = await _loadEngine(settings.model);
+    } on TranscriptionException {
+      return TranscriptionOutcome.modelLoad;
+    }
+    if (_cancelled) return TranscriptionOutcome.cancelled;
 
-      final stopwatch = Stopwatch()..start();
+    final stopwatch = Stopwatch()..start();
+    try {
       final result = await engine.transcribe(
         samples,
         language: settings.language,
-        onProgress: (progress) => state = TranscriptionState(
-          transcripts: transcripts,
-          busy: true,
-          progress: progress,
-        ),
+        onProgress: (progress) =>
+            state = TranscriptionState(busy: true, progress: progress),
       );
-      finished = [
-        Transcript(
-          title: title,
-          result: result,
-          audioLength: Duration(milliseconds: samples.length ~/ 16),
-          timeTaken: stopwatch.elapsed,
-        ),
-        ...transcripts,
-      ];
-      return null;
+      await repository.saveTranscript(
+        recording.id,
+        result,
+        model: settings.model.name,
+        timeTaken: stopwatch.elapsed,
+      );
+      return TranscriptionOutcome.done;
     } on TranscriptionCancelled {
-      return null;
+      return TranscriptionOutcome.cancelled;
     } on TranscriptionException {
-      return TranscriptionFailure.transcription;
-    } finally {
-      state = TranscriptionState(transcripts: finished);
+      return TranscriptionOutcome.failed;
     }
   }
 

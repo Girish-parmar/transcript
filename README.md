@@ -1,9 +1,9 @@
 # Transcript: Hindi and English voice-to-text for Android and Windows
 
-**Status: skeleton with a working speech engine.** The app opens on Android and
-Windows, downloads a speech model, and transcribes WAV files offline. Recording,
-MP3/M4A import, saved history, editing and export are not built yet; items marked
-*(planned)* below do not exist.
+**Status: usable, unfinished.** Works today: recording, importing MP3, M4A and WAV,
+offline transcription, and saved transcripts that can be copied, renamed and
+deleted. Not built yet: playback, editing, search, export and Roman-letter Hindi.
+Items marked *(planned)* do not exist.
 
 ## Build and run
 
@@ -34,7 +34,7 @@ transcript. It supports Hindi and English only.
 | App framework | Flutter (Dart) | One codebase builds both the Android and the Windows app |
 | Speech engine | whisper.cpp, running on the device | Handles Hindi and English in one model, gives timestamps, has no per-minute cost, and keeps audio private |
 | Server | None in version 1 | Works offline once a model is downloaded; no accounts or hosting |
-| Local storage *(planned)* | SQLite (`drift`) | Searchable transcript history on both platforms |
+| Local storage | SQLite (`drift`) | Searchable transcript history on both platforms |
 | State and navigation | Riverpod, go_router | Keeps screens separate from recording and transcription logic |
 
 **Trade-off:** speed and accuracy depend on the user's device. Hindi needs a
@@ -73,7 +73,7 @@ be added later without changing the screens.
 | Settings | Models, default language, theme, storage used |
 
 Android uses single-column pages. Windows shows the list and the open transcript
-side by side, and also accepts drag-and-drop files.
+side by side. Accepting drag-and-drop files is *(planned)*.
 
 ## 4. How it works (target)
 
@@ -86,9 +86,11 @@ Audio file ──┘                             skip silence      (hi or en)   
 ```
 
 - Transcription runs off the UI thread, so the app stays responsive.
+- Detecting speech, skipping silence, editing and export are *(planned)*.
 - **Auto language:** Whisper knows many languages. The app compares only its
   Hindi and English scores and forces the winner, so no third language is chosen.
-- Text is saved segment by segment, so closing the app does not lose finished work.
+- Audio is saved before transcription starts. If transcription is cancelled or the app
+  closes, it can be started again. Text is saved when the whole file is done.
 - On Android, a foreground service with a notification keeps recording and long
   transcriptions running when the screen is off.
 
@@ -102,7 +104,7 @@ transcript/
 │   ├── features/
 │   │   ├── onboarding/           First-run setup
 │   │   ├── library/              Home list
-│   │   ├── recorder/             Microphone recording (placeholder screen)
+│   │   ├── recorder/             Microphone recording
 │   │   ├── importer/             File picker, sample clips
 │   │   ├── transcription/        Runs the engine, progress, cancel
 │   │   ├── transcript/           Transcript view
@@ -110,13 +112,14 @@ transcript/
 │   │   └── export/               TXT, SRT, DOCX (planned)
 │   ├── data/
 │   │   ├── models/               Model list, download, checksum check
-│   │   └── database/             Tables and migrations (planned)
+│   │   └── database/             Tables, saved recordings, crash recovery
+│   ├── platform/                 Keeps Android work running in the background
 │   └── l10n/                     app_en.arb, app_hi.arb
 ├── packages/
 │   ├── whisper_engine/           whisper.cpp + Dart bindings (FFI)
 │   │   ├── src/                  Small C API over whisper.cpp
 │   │   └── third_party/          whisper.cpp v1.9.6 (git submodule)
-│   └── audio_decoder/            Media file to 16 kHz mono audio (planned)
+│   └── audio_decoder/            MP3, M4A, WAV to 16 kHz mono audio
 ├── android/                      Android project
 ├── windows/                      Windows project
 ├── assets/samples/               Sample clips and their licences
@@ -133,16 +136,21 @@ The engine is compiled once per CPU type and the fastest version the device
 supports is chosen at startup. One build would be slow on new devices or crash on
 old ones.
 
-## 6. Database *(planned)*
+## 6. Database
 
 | Table | Fields |
 |---|---|
-| `recordings` | id, title, audio_path, duration_ms, source (mic/file), created_at |
-| `transcripts` | id, recording_id, language (hi/en), model, status, created_at |
-| `segments` | id, transcript_id, start_ms, end_ms, text, edited_text |
+| `recordings` | id, title, audio_file, source, status, created_at, duration_ms, language, model, time_taken_ms |
+| `segments` | id, recording_id, start_ms, end_ms, content |
 
-`status` is one of queued, running, done, failed, cancelled. Preferences are
-stored separately as key-value settings.
+`status` is one of recording, pending, running, done, failed. After changing a table
+in `lib/data/database/database.dart`, run `dart run build_runner build`.
+
+The audio is kept next to the database in the app's private folder. Recordings are
+16 kHz mono WAV, about 115 MB per hour, so a crash loses little or nothing: an
+unfinished file is repaired at the next start. Imported files are copied. Android
+cloud backup is switched off so recordings stay on the device. Preferences are stored
+separately as key-value settings.
 
 ## 7. Speech models
 

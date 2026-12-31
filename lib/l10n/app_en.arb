@@ -14,15 +14,20 @@
   "modelBalancedHint": "Better English. Many mistakes in Hindi.",
   "modelAccurateHint": "Needed for Hindi and mixed speech. Best English. May be slow on phones.",
   "modelSize": "{megabytes} MB",
-  "@modelSize": {"placeholders": {"megabytes": {"type": "int"}}},
+  "@modelSize": {
+    "placeholders": {
+      "megabytes": {
+        "type": "int"
+      }
+    }
+  },
   "download": "Download",
   "delete": "Delete",
   "cancel": "Cancel",
   "continueAction": "Continue",
   "downloadFailed": "The download did not finish. Check your internet connection and try again.",
   "record": "Record",
-  "recordPending": "Recording is not available yet. For now, import a WAV file or try a sample.",
-  "importAudio": "Import WAV",
+  "importAudio": "Import audio",
   "trySample": "Try a sample",
   "sampleHindi": "Hindi sample",
   "sampleEnglish": "English sample",
@@ -32,18 +37,63 @@
   "english": "English",
   "auto": "Auto",
   "noTranscripts": "No transcripts yet",
-  "notSaved": "Transcripts are not saved yet. They are lost when the app closes.",
   "selectTranscript": "Select a transcript",
   "transcribing": "Transcribing",
-  "transcribingHint": "Keep the app open until this finishes.",
+  "transcribingHint": "This can take several minutes. You can cancel and try again later.",
   "transcriptionFailed": "The audio could not be transcribed.",
   "modelLoadFailed": "The speech model could not be loaded. Delete it in Settings and download it again.",
-  "unsupportedAudio": "Only 16-bit, 16 kHz, mono WAV files are supported for now.",
+  "unsupportedAudio": "This file could not be read. Use an MP3, M4A or WAV file.",
   "noSpeech": "No speech was found in this audio.",
   "timing": "{audio} s of audio, transcribed in {taken} s",
-  "@timing": {"placeholders": {"audio": {"type": "String"}, "taken": {"type": "String"}}},
+  "@timing": {
+    "placeholders": {
+      "audio": {
+        "type": "String"
+      },
+      "taken": {
+        "type": "String"
+      }
+    }
+  },
   "copy": "Copy",
   "copied": "Copied",
   "settings": "Settings",
-  "sampleCredits": "Sample audio: FLEURS (CC BY 4.0) and MUCS 2021 (CC BY-SA 4.0)."
+  "sampleCredits": "Sample audio: FLEURS (CC BY 4.0) and MUCS 2021 (CC BY-SA 4.0).",
+  "recordingTitle": "Recording {time}",
+  "recordingNow": "Recording",
+  "paused": "Paused",
+  "pause": "Pause",
+  "resume": "Resume",
+  "startRecording": "Start recording",
+  "stopAndTranscribe": "Stop and transcribe",
+  "soundLevel": "Sound level",
+  "discardQuestion": "Discard this recording?",
+  "discard": "Discard",
+  "keepRecording": "Keep recording",
+  "microphoneDenied": "The app is not allowed to use the microphone. Allow it in your device settings, then try again.",
+  "microphoneFailed": "The microphone could not be used. Check that it is connected and that no other app is using it.",
+  "modelMissing": "Download a speech model first. Your audio is saved.",
+  "copyFailed": "The file could not be copied. Check that there is enough free space.",
+  "audioTooLong": "There is not enough memory for this audio. Try a shorter file.",
+  "notTranscribed": "Not transcribed",
+  "transcribe": "Transcribe",
+  "transcribeAgain": "Transcribe again",
+  "rename": "Rename",
+  "save": "Save",
+  "deleteQuestion": "Delete “{title}”?",
+  "deleteExplanation": "The audio and its transcript will be removed from this device.",
+  "@recordingTitle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@deleteQuestion": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  }
 }

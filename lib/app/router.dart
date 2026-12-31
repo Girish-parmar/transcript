@@ -7,15 +7,13 @@ import '../features/recorder/ui/record_screen.dart';
 import '../features/settings/logic/settings.dart';
 import '../features/settings/ui/settings_screen.dart';
 import '../features/transcript/ui/transcript_screen.dart';
-import '../features/transcription/ui/progress_screen.dart';
 
 abstract final class Routes {
   static const home = '/';
   static const setup = '/setup';
   static const record = '/record';
-  static const progress = '/progress';
   static const settings = '/settings';
-  static String transcript(int index) => '/transcript/$index';
+  static String transcript(int id) => '/transcript/$id';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -27,12 +25,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.home, builder: (_, _) => const HomeScreen()),
       GoRoute(path: Routes.setup, builder: (_, _) => const SetupScreen()),
       GoRoute(path: Routes.record, builder: (_, _) => const RecordScreen()),
-      GoRoute(path: Routes.progress, builder: (_, _) => const ProgressScreen()),
       GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
       GoRoute(
-        path: '/transcript/:index',
+        path: '/transcript/:id',
         builder: (_, state) =>
-            TranscriptScreen(index: int.parse(state.pathParameters['index']!)),
+            TranscriptScreen(id: int.parse(state.pathParameters['id']!)),
       ),
     ],
   );

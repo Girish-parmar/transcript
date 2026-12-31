@@ -1,7 +1,8 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:whisper_engine/whisper_engine.dart';
+import 'package:audio_decoder/audio_decoder.dart';
 
 Uint8List wav({
   int channels = 1,
@@ -47,6 +48,7 @@ void main() {
 
   test('reads what is there when the size is wrong', () {
     expect(readWav(wav(declaredSize: 0xFFFFFFFF)), [0, 0.5, -1]);
+    expect(readWav(wav(declaredSize: 0)), [0, 0.5, -1]);
   });
 
   for (final (name, bytes) in [
@@ -62,4 +64,34 @@ void main() {
       expect(() => readWav(bytes), throwsA(isA<WavFormatException>()));
     });
   }
+
+  group('repairing a recording that was cut short', () {
+    late Directory directory;
+    late File file;
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('wav');
+      file = File('${directory.path}/a.wav');
+    });
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    test('writes the missing header and keeps the audio', () async {
+      final complete = wav();
+      file.writeAsBytesSync([...Uint8List(44), ...complete.skip(44)]);
+      expect(await repairRecording(file), isTrue);
+      expect(file.lengthSync(), complete.length);
+      expect(readWav(file.readAsBytesSync()), [0, 0.5, -1]);
+    });
+
+    test('leaves a complete file alone', () async {
+      file.writeAsBytesSync(wav());
+      expect(await repairRecording(file), isTrue);
+      expect(file.readAsBytesSync(), wav());
+    });
+
+    test('reports files without audio', () async {
+      expect(await repairRecording(file), isFalse);
+      file.writeAsBytesSync(Uint8List(44));
+      expect(await repairRecording(file), isFalse);
+    });
+  });
 }

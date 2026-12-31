@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 class WavFormatException implements Exception {
@@ -51,10 +52,10 @@ Float32List readWav(Uint8List bytes) {
       formatFound = true;
     } else if (name == 'data') {
       if (!formatFound) break;
-      // Recorders that were interrupted leave a wrong size here, so never read
-      // past the end of the file.
+      // Recorders that were interrupted leave zero or a wrong size here, so use
+      // the file's own length then.
       final available = bytes.length - start;
-      final count = (size < available ? size : available) ~/ 2;
+      final count = (size == 0 || size > available ? available : size) ~/ 2;
       if (count == 0) {
         throw const WavFormatException('This WAV file contains no audio.');
       }
@@ -67,4 +68,45 @@ Float32List readWav(Uint8List bytes) {
     offset = start + size + (size & 1);
   }
   throw const WavFormatException('This WAV file is damaged.');
+}
+
+/// Adds the missing header to a recording that was cut short.
+///
+/// On Android the recorder writes the 44-byte header only when it stops, so
+/// after a crash the file starts with zeros. Returns false if the file is
+/// missing or holds no audio.
+Future<bool> repairRecording(File file) async {
+  const headerSize = 44;
+  if (!await file.exists() || await file.length() <= headerSize) return false;
+  final opened = await file.open(mode: FileMode.append);
+  try {
+    await opened.setPosition(0);
+    final start = await opened.read(4);
+    if (start.any((byte) => byte != 0)) return true;
+    final dataSize = await opened.length() - headerSize;
+    final header = ByteData(headerSize);
+    void tag(int offset, String text) {
+      for (final (i, unit) in text.codeUnits.indexed) {
+        header.setUint8(offset + i, unit);
+      }
+    }
+
+    tag(0, 'RIFF');
+    header.setUint32(4, dataSize + headerSize - 8, Endian.little);
+    tag(8, 'WAVEfmt ');
+    header.setUint32(16, 16, Endian.little);
+    header.setUint16(20, 1, Endian.little); // PCM
+    header.setUint16(22, 1, Endian.little); // Channels
+    header.setUint32(24, 16000, Endian.little);
+    header.setUint32(28, 32000, Endian.little); // Bytes per second
+    header.setUint16(32, 2, Endian.little); // Bytes per sample
+    header.setUint16(34, 16, Endian.little); // Bits per sample
+    tag(36, 'data');
+    header.setUint32(40, dataSize, Endian.little);
+    await opened.setPosition(0);
+    await opened.writeFrom(header.buffer.asUint8List());
+    return true;
+  } finally {
+    await opened.close();
+  }
 }

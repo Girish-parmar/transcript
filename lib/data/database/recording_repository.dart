@@ -1,0 +1,196 @@
+import 'dart:io';
+
+import 'package:audio_decoder/audio_decoder.dart';
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:whisper_engine/whisper_engine.dart';
+
+import 'database.dart';
+
+/// Set at startup, once the app's storage folder is known.
+final recordingRepositoryProvider = Provider<RecordingRepository>(
+  (ref) => throw UnimplementedError(
+    'recordingRepositoryProvider must be overridden',
+  ),
+);
+
+/// Every recording except one still being made, newest first.
+final recordingsProvider = StreamProvider<List<Recording>>(
+  (ref) => ref.watch(recordingRepositoryProvider).watchAll(),
+);
+
+final recordingProvider = StreamProvider.autoDispose.family<Recording?, int>(
+  (ref, id) => ref.watch(recordingRepositoryProvider).watch(id),
+);
+
+final segmentsProvider = StreamProvider.autoDispose.family<List<Segment>, int>(
+  (ref, id) => ref.watch(recordingRepositoryProvider).watchSegments(id),
+);
+
+/// Saved audio files and their transcripts.
+class RecordingRepository {
+  RecordingRepository(this._database, this._audioFolder);
+
+  final AppDatabase _database;
+  final Directory _audioFolder;
+
+  File audioFile(Recording recording) =>
+      File(p.join(_audioFolder.path, recording.audioFile));
+
+  Stream<List<Recording>> watchAll() =>
+      (_database.select(_database.recordings)
+            ..where(
+              (r) => r.status.equalsValue(RecordingStatus.recording).not(),
+            )
+            ..orderBy([
+              (r) => OrderingTerm.desc(r.createdAt),
+              (r) => OrderingTerm.desc(r.id),
+            ]))
+          .watch();
+
+  Stream<Recording?> watch(int id) => (_database.select(
+    _database.recordings,
+  )..where((r) => r.id.equals(id))).watchSingleOrNull();
+
+  Future<Recording?> find(int id) => (_database.select(
+    _database.recordings,
+  )..where((r) => r.id.equals(id))).getSingleOrNull();
+
+  Stream<List<Segment>> watchSegments(int id) =>
+      (_database.select(_database.segments)
+            ..where((s) => s.recordingId.equals(id))
+            ..orderBy([(s) => OrderingTerm.asc(s.startMs)]))
+          .watch();
+
+  /// Adds a row for audio that is about to be written to [audioFile].
+  Future<Recording> create({
+    required String title,
+    required String extension,
+    required RecordingSource source,
+    RecordingStatus status = RecordingStatus.recording,
+  }) async {
+    await _audioFolder.create(recursive: true);
+    final now = DateTime.now();
+    return _database
+        .into(_database.recordings)
+        .insertReturning(
+          RecordingsCompanion.insert(
+            title: title,
+            audioFile: '${now.microsecondsSinceEpoch}$extension',
+            source: source,
+            status: status,
+            createdAt: now,
+          ),
+        );
+  }
+
+  /// Copies [audio] into the app, so the original can be moved or deleted.
+  Future<Recording> import(
+    String title,
+    String extension,
+    RecordingSource source,
+    Future<void> Function(File target) copy,
+  ) async {
+    final recording = await create(
+      title: title,
+      extension: extension,
+      source: source,
+    );
+    try {
+      await copy(audioFile(recording));
+    } catch (_) {
+      await delete(recording);
+      rethrow;
+    }
+    await setStatus(recording.id, RecordingStatus.pending);
+    return recording;
+  }
+
+  Future<void> _update(int id, RecordingsCompanion values) => (_database.update(
+    _database.recordings,
+  )..where((r) => r.id.equals(id))).write(values);
+
+  Future<void> setStatus(int id, RecordingStatus status) =>
+      _update(id, RecordingsCompanion(status: Value(status)));
+
+  Future<void> setDuration(int id, Duration duration) => _update(
+    id,
+    RecordingsCompanion(durationMs: Value(duration.inMilliseconds)),
+  );
+
+  Future<void> rename(int id, String title) =>
+      _update(id, RecordingsCompanion(title: Value(title)));
+
+  /// Replaces the transcript of recording [id].
+  Future<void> saveTranscript(
+    int id,
+    TranscriptionResult result, {
+    required String model,
+    required Duration timeTaken,
+  }) => _database.transaction(() async {
+    await _deleteSegments(id);
+    await _database.batch(
+      (batch) => batch.insertAll(_database.segments, [
+        for (final segment in result.segments)
+          SegmentsCompanion.insert(
+            recordingId: id,
+            startMs: segment.start.inMilliseconds,
+            endMs: segment.end.inMilliseconds,
+            content: segment.text,
+          ),
+      ]),
+    );
+    await _update(
+      id,
+      RecordingsCompanion(
+        status: const Value(RecordingStatus.done),
+        language: Value(result.language),
+        model: Value(model),
+        timeTakenMs: Value(timeTaken.inMilliseconds),
+      ),
+    );
+  });
+
+  Future<void> _deleteSegments(int id) => (_database.delete(
+    _database.segments,
+  )..where((s) => s.recordingId.equals(id))).go();
+
+  /// Deletes the recording, its transcript and its audio file.
+  Future<void> delete(Recording recording) async {
+    await (_database.delete(
+      _database.recordings,
+    )..where((r) => r.id.equals(recording.id))).go();
+    final file = audioFile(recording);
+    if (await file.exists()) await file.delete();
+  }
+
+  /// Cleans up after the app was closed or crashed in the middle of something.
+  /// Call once at startup.
+  Future<void> recover() async {
+    final unfinished =
+        await (_database.select(_database.recordings)..where(
+              (r) => r.status.isInValues([
+                RecordingStatus.recording,
+                RecordingStatus.running,
+              ]),
+            ))
+            .get();
+    for (final recording in unfinished) {
+      // A half-copied import is useless; a half-made recording is not.
+      if (recording.status == RecordingStatus.recording &&
+          (recording.source != RecordingSource.microphone ||
+              !await repairRecording(audioFile(recording)))) {
+        await delete(recording);
+        continue;
+      }
+      // An earlier transcript is still there if a repeat was interrupted.
+      await setStatus(
+        recording.id,
+        recording.language == null
+            ? RecordingStatus.pending
+            : RecordingStatus.done,
+      );
+    }
+  }
+}

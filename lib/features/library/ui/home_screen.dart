@@ -1,17 +1,21 @@
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
+import '../../../app/format.dart';
 import '../../../app/router.dart';
-import '../../../data/models/model_controller.dart';
+import '../../../data/database/database.dart';
+import '../../../data/database/recording_repository.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../importer/logic/audio_source.dart';
-import '../../settings/logic/settings.dart';
 import '../../settings/ui/language_pickers.dart';
 import '../../transcript/ui/transcript_screen.dart';
 import '../../transcription/logic/transcription_controller.dart';
+import '../../transcription/ui/run_transcription.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -23,57 +27,75 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   static const _wideLayout = 840.0;
 
-  int _selected = 0;
+  /// The recording shown beside the list; the newest if null.
+  int? _selected;
 
-  void _showMessage(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  bool get _wide => MediaQuery.sizeOf(context).width >= _wideLayout;
+
+  void _open(int id) {
+    if (_wide) {
+      setState(() => _selected = id);
+    } else {
+      context.push(Routes.transcript(id));
+    }
+  }
+
+  Future<void> _record() async {
+    final recording = await context.push<Recording>(Routes.record);
+    if (recording != null) await _transcribe(recording);
+  }
 
   Future<void> _import() async {
     final audio = await ref.read(audioPickerProvider)();
-    if (audio != null) await _transcribe(audio.name, audio.bytes);
+    if (audio == null) return;
+    await _addFile(
+      audio.name,
+      p.extension(audio.name),
+      RecordingSource.file,
+      (target) => File(audio.path).copy(target.path),
+    );
   }
 
-  Future<void> _transcribe(String title, Uint8List bytes) async {
-    if (!mounted) return;
-    // The model can be deleted in Settings after setup.
-    final model = ref.read(settingsProvider).model;
-    if (!ref.read(modelControllerProvider).ready.contains(model)) {
-      context.push(Routes.settings);
+  Future<void> _addFile(
+    String title,
+    String extension,
+    RecordingSource source,
+    Future<void> Function(File target) copy,
+  ) async {
+    final repository = ref.read(recordingRepositoryProvider);
+    final Recording recording;
+    try {
+      recording = await repository.import(title, extension, source, copy);
+    } on FileSystemException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).copyFailed)),
+        );
+      }
       return;
     }
-
-    final router = GoRouter.of(context);
-    final wide = MediaQuery.sizeOf(context).width >= _wideLayout;
-    final before = ref.read(transcriptionControllerProvider).transcripts.length;
-    router.push(Routes.progress);
-    final failure = await ref
-        .read(transcriptionControllerProvider.notifier)
-        .transcribe(title, bytes);
-    if (!mounted) return;
-    router.go(Routes.home);
-
-    final l10n = AppLocalizations.of(context);
-    if (failure != null) {
-      _showMessage(switch (failure) {
-        TranscriptionFailure.unsupportedAudio => l10n.unsupportedAudio,
-        TranscriptionFailure.modelLoad => l10n.modelLoadFailed,
-        TranscriptionFailure.transcription => l10n.transcriptionFailed,
-      });
-    } else if (ref.read(transcriptionControllerProvider).transcripts.length >
-        before) {
-      setState(() => _selected = 0);
-      if (!wide) router.push(Routes.transcript(0));
+    final outcome = await _transcribe(recording);
+    // There is no point in keeping a file that cannot be played.
+    if (outcome == TranscriptionOutcome.unsupportedAudio) {
+      await repository.delete(recording);
     }
+  }
+
+  Future<TranscriptionOutcome?> _transcribe(Recording recording) async {
+    if (!mounted) return null;
+    final outcome = await runTranscription(context, ref, recording);
+    if (mounted && outcome == TranscriptionOutcome.done) _open(recording.id);
+    return outcome;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final transcripts = ref.watch(
-      transcriptionControllerProvider.select((s) => s.transcripts),
-    );
-    final wide = MediaQuery.sizeOf(context).width >= _wideLayout;
-    final list = _buildList(l10n, transcripts, wide);
+    final recordings = ref.watch(recordingsProvider).value;
+    final shown =
+        recordings?.where((r) => r.id == _selected).firstOrNull ??
+        recordings?.firstOrNull;
+    final list = _buildList(l10n, recordings, _wide ? shown : null);
 
     return Scaffold(
       appBar: AppBar(
@@ -86,16 +108,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
-      body: !wide
+      body: !_wide
           ? list
           : Row(
               children: [
                 SizedBox(width: 380, child: list),
                 const VerticalDivider(width: 1),
                 Expanded(
-                  child: transcripts.isEmpty
+                  child: shown == null
                       ? Center(child: Text(l10n.selectTranscript))
-                      : TranscriptView(transcript: transcripts[_selected]),
+                      : TranscriptView(
+                          key: ValueKey(shown.id),
+                          recording: shown,
+                        ),
                 ),
               ],
             ),
@@ -104,18 +129,48 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Widget _buildList(
     AppLocalizations l10n,
-    List<Transcript> transcripts,
-    bool wide,
+    List<Recording>? recordings,
+    Recording? selected,
   ) {
-    return ListView(
+    final count = recordings?.length ?? 0;
+    return ListView.builder(
       padding: const EdgeInsets.all(16),
+      // The controls come first, then one row for each recording.
+      itemCount: count + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) return _buildControls(l10n, empty: recordings?.isEmpty);
+        final recording = recordings![index - 1];
+        return ListTile(
+          title: Text(recording.title),
+          subtitle: Text(_describe(l10n, recording)),
+          selected: recording.id == selected?.id,
+          onTap: () => _open(recording.id),
+        );
+      },
+    );
+  }
+
+  String _describe(AppLocalizations l10n, Recording recording) {
+    final locale = Localizations.localeOf(context).toString();
+    return [
+      DateFormat.yMMMd(locale).add_jm().format(recording.createdAt),
+      if (recording.durationMs case final duration?)
+        formatTimestamp(Duration(milliseconds: duration)),
+      if (recording.status != RecordingStatus.done)
+        recordingStatusText(l10n, recording),
+    ].join(' · ');
+  }
+
+  Widget _buildControls(AppLocalizations l10n, {bool? empty}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
             FilledButton.icon(
-              onPressed: () => context.push(Routes.record),
+              onPressed: _record,
               icon: const Icon(Icons.mic),
               label: Text(l10n.record),
             ),
@@ -138,37 +193,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             for (final sample in AudioSample.values)
               ActionChip(
                 label: Text(_sampleName(l10n, sample)),
-                onPressed: () async =>
-                    _transcribe(_sampleName(l10n, sample), await sample.load()),
+                onPressed: () => _addFile(
+                  _sampleName(l10n, sample),
+                  p.extension(sample.fileName),
+                  RecordingSource.sample,
+                  sample.copyTo,
+                ),
               ),
           ],
         ),
         const Divider(height: 32),
-        if (transcripts.isEmpty)
+        if (empty ?? false)
           Padding(
             padding: const EdgeInsets.all(24),
-            child: Text(l10n.noTranscripts, textAlign: TextAlign.center),
-          )
-        else ...[
-          Text(l10n.notSaved, style: Theme.of(context).textTheme.bodySmall),
-          for (final (index, transcript) in transcripts.indexed)
-            ListTile(
-              title: Text(transcript.title),
-              subtitle: Text(
-                transcript.text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              selected: wide && index == _selected,
-              onTap: () {
-                if (wide) {
-                  setState(() => _selected = index);
-                } else {
-                  context.push(Routes.transcript(index));
-                }
-              },
-            ),
-        ],
+            child: Center(child: Text(l10n.noTranscripts)),
+          ),
       ],
     );
   }
