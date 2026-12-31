@@ -158,6 +158,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }) {
     final count = matches?.length ?? 0;
     return ListView.builder(
+      // The keyboard would cover the search results.
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(16),
       // The controls come first, then one row for each recording.
       itemCount: count + 1,

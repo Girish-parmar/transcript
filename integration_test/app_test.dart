@@ -139,7 +139,10 @@ void main() {
     await tester.enterText(search, 'corrected');
     await waitFor(find.textContaining('Corrected text'));
     await tester.enterText(search, '');
+    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump(const Duration(seconds: 1));
+    // Taps are ignored while the list still moves with the keyboard.
+    await waitFor(find.text('Hindi sample').hitTestable());
 
     // MP3 (stereo, 44.1 kHz) and WAV.
     await tester.tap(find.text('Hindi sample'));
