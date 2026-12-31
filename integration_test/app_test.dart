@@ -55,7 +55,10 @@ void main() {
         }
         await tester.pump(const Duration(milliseconds: 200));
       }
-      fail('No transcript appeared');
+      final shown = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data);
+      fail('No transcript appeared. On screen: ${shown.join(' | ')}');
     }
 
     Future<void> backHome() async {

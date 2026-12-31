@@ -87,6 +87,31 @@ jobs:
           ram-size: 4096M
           script: bash tool/ci/android_test.sh
 
+  windows-audio:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Show Windows media support
+        shell: powershell
+        run: |
+          Get-WindowsFeature *Media* | Format-Table Name, InstallState
+          Get-ChildItem C:\Windows\System32\mf*.dll, C:\Windows\System32\ms*dec*.dll | Format-Table Name
+      - name: Decode MP3 and M4A
+        run: |
+          cmake -S packages/audio_decoder/src -B "$RUNNER_TEMP/audio"
+          cmake --build "$RUNNER_TEMP/audio" --config Release
+          export AUDIO_DECODER_LIBRARY="$(cygpath -w "$RUNNER_TEMP/audio/Release/audio_decoder.dll")"
+          cd packages/audio_decoder
+          flutter test
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 60

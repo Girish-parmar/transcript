@@ -55,6 +55,7 @@ Future<TranscriptionOutcome> runTranscription(
     TranscriptionOutcome.unsupportedAudio => l10n.unsupportedAudio,
     TranscriptionOutcome.noAudio => l10n.noSpeech,
     TranscriptionOutcome.outOfMemory => l10n.audioTooLong,
+    TranscriptionOutcome.noMediaComponents => l10n.noMediaComponents,
     TranscriptionOutcome.modelLoad => l10n.modelLoadFailed,
     TranscriptionOutcome.failed => l10n.transcriptionFailed,
   };

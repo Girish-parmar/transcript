@@ -95,5 +95,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "noMediaComponents": "This copy of Windows cannot open MP3 or M4A files. Install “Media Feature Pack” from Windows optional features, then try again. Your audio is saved."
 }

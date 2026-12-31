@@ -7,7 +7,14 @@ import 'package:ffi/ffi.dart';
 
 import 'wav.dart';
 
-enum AudioDecodeFailure { unsupported, noAudio, outOfMemory }
+enum AudioDecodeFailure {
+  unsupported,
+  noAudio,
+  outOfMemory,
+
+  /// This copy of Windows comes without media support ("N" editions).
+  noMediaComponents,
+}
 
 class AudioDecodeException implements Exception {
   const AudioDecodeException(this.reason);
@@ -30,7 +37,8 @@ typedef _Decode = int Function(
 );
 
 DynamicLibrary _open() => DynamicLibrary.open(
-  Platform.isWindows ? 'audio_decoder.dll' : 'libaudio_decoder.so',
+  Platform.environment['AUDIO_DECODER_LIBRARY'] ??
+      (Platform.isWindows ? 'audio_decoder.dll' : 'libaudio_decoder.so'),
 );
 
 /// Reads a WAV, MP3 or M4A file as 16 kHz mono samples between -1 and 1.
@@ -59,6 +67,7 @@ Future<Float32List> decodeAudioFile(String path) async {
     throw AudioDecodeException(switch (status) {
       -2 => AudioDecodeFailure.noAudio,
       -3 => AudioDecodeFailure.outOfMemory,
+      -4 => AudioDecodeFailure.noMediaComponents,
       _ => AudioDecodeFailure.unsupported,
     });
   }

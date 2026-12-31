@@ -14,6 +14,7 @@ enum ad_status {
   AD_UNSUPPORTED = -1,  // Not a readable audio file.
   AD_NO_AUDIO = -2,     // Readable, but contains no sound.
   AD_NO_MEMORY = -3,
+  AD_NO_MEDIA_COMPONENTS = -4,  // Windows without its media features.
 };
 
 // Decodes the file at a UTF-8 path to 16 kHz mono samples in [-1, 1]. On AD_OK,

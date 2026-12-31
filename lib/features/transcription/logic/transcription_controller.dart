@@ -18,6 +18,7 @@ enum TranscriptionOutcome {
   unsupportedAudio,
   noAudio,
   outOfMemory,
+  noMediaComponents,
   modelLoad,
   failed,
 }
@@ -116,6 +117,8 @@ class TranscriptionController extends Notifier<TranscriptionState> {
         AudioDecodeFailure.unsupported => TranscriptionOutcome.unsupportedAudio,
         AudioDecodeFailure.noAudio => TranscriptionOutcome.noAudio,
         AudioDecodeFailure.outOfMemory => TranscriptionOutcome.outOfMemory,
+        AudioDecodeFailure.noMediaComponents =>
+          TranscriptionOutcome.noMediaComponents,
       };
     } on FileSystemException {
       return TranscriptionOutcome.unsupportedAudio;

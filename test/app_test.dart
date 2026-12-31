@@ -275,6 +275,18 @@ void main() {
     expect(await saved(tester), isEmpty);
   });
 
+  testWidgets('keeps the file when Windows lacks media support', (
+    tester,
+  ) async {
+    decodeError = const AudioDecodeException(
+      AudioDecodeFailure.noMediaComponents,
+    );
+    await start(tester);
+    await tap(tester, find.text('Import audio'));
+    expect(find.textContaining('Media Feature Pack'), findsOneWidget);
+    expect(await saved(tester), hasLength(1));
+  });
+
   testWidgets('audio is saved even when the model is missing', (tester) async {
     await start(tester, modelReady: false);
     await tap(tester, find.text('Import audio'));
