@@ -1,5 +1,6 @@
 // Opens the real app on a device, downloads the smallest speech model, and
-// transcribes MP3, M4A and WAV audio. On Android it also records.
+// transcribes MP3, M4A and WAV audio, plays, edits, deletes and records.
+// Needs a sound card with a microphone, which can be a virtual one.
 import 'dart:io';
 
 import 'package:audio_decoder/audio_decoder.dart';
@@ -145,8 +146,6 @@ void main() {
     );
     broken.deleteSync();
 
-    // The Windows test computers have no microphone.
-    if (!Platform.isAndroid) return;
     await tester.tap(find.text('Record'));
     await waitFor(find.text('Start recording').hitTestable());
     await tester.tap(find.text('Start recording'));

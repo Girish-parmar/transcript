@@ -62,10 +62,14 @@ class PlaybackController extends Notifier<PlaybackState> {
       await (_loading ??= _load(player));
       if (_player == player) await action(player);
     } catch (_) {
-      if (_player != player) return;
-      await release();
-      if (ref.mounted) state = const PlaybackState(failed: true);
+      await _fail(player);
     }
+  }
+
+  Future<void> _fail(AudioPlayback player) async {
+    if (_player != player) return;
+    await release();
+    if (ref.mounted) state = const PlaybackState(failed: true);
   }
 
   Future<void> _load(AudioPlayback player) async {
@@ -76,6 +80,8 @@ class PlaybackController extends Notifier<PlaybackState> {
       player.positions.listen(_onPosition),
       player.completed.listen(
         (_) => state = PlaybackState(duration: state.duration),
+        // For example, the computer has no speakers.
+        onError: (Object _) => _fail(player),
       ),
     ];
     final duration = await player.load(repository.audioFile(recording).path);

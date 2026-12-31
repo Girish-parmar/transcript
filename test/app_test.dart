@@ -111,6 +111,7 @@ class FakePlayback implements AudioPlayback {
 
   void report(Duration position) => _positions.add(position);
   void finish() => _completed.add(null);
+  void fail() => _completed.addError(Exception('no speakers'));
 
   @override
   Future<void> play() async => log.add('play');
@@ -490,6 +491,16 @@ void main() {
     playbackBroken = false;
     await tap(tester, find.byTooltip('Play'));
     expect(find.textContaining('could not be played'), findsNothing);
+  });
+
+  testWidgets('explains sound that stops working', (tester) async {
+    await openTranscript(tester);
+    await tap(tester, find.byTooltip('Play'));
+    playback.fail();
+    await settle(tester);
+    expect(find.textContaining('could not be played'), findsOneWidget);
+    expect(find.byTooltip('Play'), findsOneWidget);
+    expect(played.last, 'dispose');
   });
 
   testWidgets('deleting closes the audio file first', (tester) async {

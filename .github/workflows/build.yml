@@ -174,5 +174,30 @@ jobs:
         with:
           name: transcript-windows
           path: build/windows/x64/runner/Release
+
+  windows-app:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      # These computers have no sound card. This adds a virtual speaker and
+      # microphone.
+      - uses: LABSN/sound-ci-helpers@v1
+      - name: Show sound devices
+        shell: powershell
+        run: Get-PnpDevice -Class AudioEndpoint, MEDIA -ErrorAction SilentlyContinue | Format-Table Status, FriendlyName
+      - run: flutter pub get
       - name: Test the whole app
         run: flutter test integration_test/app_test.dart -d windows
