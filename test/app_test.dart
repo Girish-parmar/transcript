@@ -16,8 +16,10 @@ import 'package:transcript/data/models/model_controller.dart';
 import 'package:transcript/data/models/model_store.dart';
 import 'package:transcript/data/models/speech_model.dart';
 import 'package:transcript/features/importer/logic/audio_source.dart';
+import 'package:transcript/features/player/logic/audio_playback.dart';
 import 'package:transcript/features/recorder/logic/voice_recorder.dart';
 import 'package:transcript/features/settings/logic/settings.dart';
+import 'package:transcript/features/transcript/ui/transcript_line.dart';
 import 'package:transcript/features/transcript/ui/transcript_screen.dart';
 import 'package:transcript/features/transcription/logic/transcription_controller.dart';
 import 'package:transcript/platform/background_work.dart';
@@ -92,6 +94,44 @@ class FakeRecorder implements VoiceRecorder {
   Stream<double> get levels => const Stream.empty();
 }
 
+class FakePlayback implements AudioPlayback {
+  FakePlayback(this.log, {required this.broken});
+
+  final List<String> log;
+  final bool broken;
+  final _positions = StreamController<Duration>.broadcast();
+  final _completed = StreamController<void>.broadcast();
+
+  @override
+  Future<Duration?> load(String path) async {
+    if (broken) throw Exception('cannot play');
+    log.add('load');
+    return const Duration(seconds: 70);
+  }
+
+  void report(Duration position) => _positions.add(position);
+  void finish() => _completed.add(null);
+
+  @override
+  Future<void> play() async => log.add('play');
+
+  @override
+  Future<void> pause() async => log.add('pause');
+
+  @override
+  Future<void> seek(Duration position) async =>
+      log.add('seek ${position.inSeconds}');
+
+  @override
+  Future<void> dispose() async => log.add('dispose');
+
+  @override
+  Stream<Duration> get positions => _positions.stream;
+
+  @override
+  Stream<void> get completed => _completed.stream;
+}
+
 class FakeBackground implements BackgroundWork {
   final log = <String>[];
 
@@ -111,6 +151,9 @@ void main() {
   late FakeEngine engine;
   late FakeRecorder recorder;
   late FakeBackground background;
+  late FakePlayback playback;
+  late List<String> played;
+  late bool playbackBroken;
   late AppDatabase database;
   late RecordingRepository repository;
   AudioDecodeException? decodeError;
@@ -120,6 +163,8 @@ void main() {
     engine = FakeEngine();
     recorder = FakeRecorder();
     background = FakeBackground();
+    played = [];
+    playbackBroken = false;
     database = AppDatabase(NativeDatabase.memory());
     repository = RecordingRepository(
       database,
@@ -186,6 +231,9 @@ void main() {
           ),
           voiceRecorderProvider.overrideWithValue(() => recorder),
           backgroundWorkProvider.overrideWithValue(background),
+          audioPlaybackProvider.overrideWithValue(
+            () => playback = FakePlayback(played, broken: playbackBroken),
+          ),
         ],
         child: const TranscriptApp(),
       ),
@@ -376,6 +424,143 @@ void main() {
     await tap(tester, find.widgetWithText(TextButton, 'Delete'));
     expect(find.text('No transcripts yet'), findsOneWidget);
     expect(Directory('${directory.path}/audio').listSync(), isEmpty);
+  });
+
+  Future<void> openTranscript(WidgetTester tester) async {
+    await start(tester);
+    await tap(tester, find.text('Import audio'));
+    engine.running!.complete(result);
+    await settle(tester);
+  }
+
+  bool highlighted(WidgetTester tester, String text) => tester
+      .widget<TranscriptLine>(
+        find.ancestor(
+          of: find.text(text),
+          matching: find.byType(TranscriptLine),
+        ),
+      )
+      .current;
+
+  testWidgets('plays, pauses and starts over at the end', (tester) async {
+    await openTranscript(tester);
+    await tap(tester, find.byTooltip('Play'));
+    expect(played, ['load', 'play']);
+    playback.report(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.text('0:03'), findsOneWidget);
+    await tap(tester, find.byTooltip('Pause'));
+    expect(played.last, 'pause');
+    await tap(tester, find.byTooltip('Play'));
+    playback.finish();
+    await settle(tester);
+    expect(find.byTooltip('Play'), findsOneWidget);
+    expect(find.text('0:03'), findsNothing);
+    await tester.pageBack();
+    await settle(tester);
+    expect(played.last, 'dispose');
+  });
+
+  testWidgets('tapping a line plays it and marks it', (tester) async {
+    await openTranscript(tester);
+    expect(highlighted(tester, 'नमस्ते दुनिया'), isFalse);
+    await tap(tester, find.text('नमस्ते दुनिया'));
+    expect(played, ['load', 'seek 65', 'play']);
+    expect(highlighted(tester, 'नमस्ते दुनिया'), isTrue);
+  });
+
+  testWidgets('shows a pause when a phone call stops the sound', (
+    tester,
+  ) async {
+    await openTranscript(tester);
+    await tap(tester, find.byTooltip('Play'));
+    for (var i = 0; i < 12; i++) {
+      playback.report(const Duration(seconds: 3));
+    }
+    await settle(tester);
+    expect(find.byTooltip('Play'), findsOneWidget);
+    expect(played.last, 'pause');
+  });
+
+  testWidgets('explains audio that cannot be played', (tester) async {
+    playbackBroken = true;
+    await openTranscript(tester);
+    await tap(tester, find.byTooltip('Play'));
+    expect(find.textContaining('could not be played'), findsOneWidget);
+    playbackBroken = false;
+    await tap(tester, find.byTooltip('Play'));
+    expect(find.textContaining('could not be played'), findsNothing);
+  });
+
+  testWidgets('deleting closes the audio file first', (tester) async {
+    await openTranscript(tester);
+    await tap(tester, find.byTooltip('Play'));
+    await tap(tester, find.byIcon(Icons.adaptive.more));
+    await tap(tester, find.text('Delete'));
+    await tap(tester, find.widgetWithText(TextButton, 'Delete'));
+    expect(played, contains('dispose'));
+    expect(await saved(tester), isEmpty);
+  });
+
+  testWidgets('saves corrections while typing and on leaving', (tester) async {
+    await openTranscript(tester);
+    final id = (await saved(tester)).single.id;
+    Future<String> stored() async =>
+        (await tester.runAsync(() => repository.watchSegments(id).first))!
+            .single
+            .content;
+
+    await tap(tester, find.byTooltip('Edit text'));
+    await tester.enterText(find.byType(TextField), 'पहला');
+    await settle(tester);
+    expect(await stored(), 'पहला');
+
+    await tester.enterText(find.byType(TextField), 'दूसरा');
+    await tap(tester, find.text('Done'));
+    expect(await stored(), 'दूसरा');
+    expect(find.text('दूसरा'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Edit text'));
+    await tester.enterText(find.byType(TextField), 'तीसरा');
+    await tester.pageBack();
+    await settle(tester);
+    expect(await stored(), 'तीसरा');
+  });
+
+  testWidgets('an emptied line is hidden but can be filled in again', (
+    tester,
+  ) async {
+    await openTranscript(tester);
+    await tap(tester, find.byTooltip('Edit text'));
+    await tester.enterText(find.byType(TextField), '');
+    await tap(tester, find.text('Done'));
+    expect(find.byType(TranscriptLine), findsNothing);
+    await tap(tester, find.byTooltip('Edit text'));
+    await tester.enterText(find.byType(TextField), 'फिर');
+    await tap(tester, find.text('Done'));
+    expect(find.text('फिर'), findsOneWidget);
+  });
+
+  testWidgets('asks before replacing corrections', (tester) async {
+    await openTranscript(tester);
+    await tap(tester, find.byTooltip('Edit text'));
+    await tester.enterText(find.byType(TextField), 'सुधार');
+    await tap(tester, find.text('Done'));
+    engine.running = null;
+    await tap(tester, find.byIcon(Icons.adaptive.more));
+    await tap(tester, find.text('Transcribe again'));
+    expect(find.text('Replace your corrections?'), findsOneWidget);
+    await tap(tester, find.text('Cancel'));
+    expect(engine.running, isNull);
+    expect(find.text('सुधार'), findsOneWidget);
+
+    await tap(tester, find.byIcon(Icons.adaptive.more));
+    await tap(tester, find.text('Transcribe again'));
+    await tap(tester, find.widgetWithText(TextButton, 'Transcribe again'));
+    engine.running!.complete(result);
+    await settle(tester);
+    expect(find.text('नमस्ते दुनिया'), findsOneWidget);
+    expect((await saved(tester)).single.edited, isFalse);
   });
 
   testWidgets('wide windows show the list and transcript together', (

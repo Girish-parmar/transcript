@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:whisper_engine/whisper_engine.dart';
 
-import '../../../app/format.dart';
 import '../../../data/database/database.dart';
 import '../../../data/database/recording_repository.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../player/logic/playback_controller.dart';
+import '../../player/ui/player_bar.dart';
 import '../../transcription/ui/run_transcription.dart';
+import 'transcript_line.dart';
 
 /// One recording on its own page, for narrow windows.
 class TranscriptScreen extends ConsumerWidget {
@@ -34,13 +36,60 @@ class TranscriptScreen extends ConsumerWidget {
 enum _Action { transcribeAgain, rename, delete }
 
 /// The text of a recording. Also shown beside the list in wide windows.
-class TranscriptView extends ConsumerWidget {
+class TranscriptView extends ConsumerStatefulWidget {
   const TranscriptView({required this.recording, this.onDeleted, super.key});
 
   final Recording recording;
   final VoidCallback? onDeleted;
 
-  Future<void> _rename(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<TranscriptView> createState() => _TranscriptViewState();
+}
+
+class _TranscriptViewState extends ConsumerState<TranscriptView> {
+  bool _editing = false;
+
+  Recording get recording => widget.recording;
+
+  Future<bool> _confirm({
+    required String title,
+    required String content,
+    required String action,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(AppLocalizations.of(context).cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  Future<void> _transcribeAgain() async {
+    final l10n = AppLocalizations.of(context);
+    if (recording.edited &&
+        !await _confirm(
+          title: l10n.replaceEditsQuestion,
+          content: l10n.replaceEditsExplanation,
+          action: l10n.transcribeAgain,
+        )) {
+      return;
+    }
+    if (mounted) await runTranscription(context, ref, recording);
+  }
+
+  Future<void> _rename() async {
     final title = await showDialog<String>(
       context: context,
       builder: (_) => _RenameDialog(title: recording.title),
@@ -51,35 +100,32 @@ class TranscriptView extends ConsumerWidget {
         .rename(recording.id, title.trim());
   }
 
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+  Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
     final repository = ref.read(recordingRepositoryProvider);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.deleteQuestion(recording.title)),
-        content: Text(l10n.deleteExplanation),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    if (context.mounted) onDeleted?.call();
+    final player = ref.read(playbackControllerProvider(recording.id).notifier);
+    if (!await _confirm(
+      title: l10n.deleteQuestion(recording.title),
+      content: l10n.deleteExplanation,
+      action: l10n.delete,
+    )) {
+      return;
+    }
+    await player.release();
+    if (mounted) widget.onDeleted?.call();
     await repository.delete(recording);
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final segments = ref.watch(segmentsProvider(recording.id)).value ?? [];
+    final lines = _editing
+        ? segments
+        : [
+            for (final segment in segments)
+              if (segment.content.trim().isNotEmpty) segment,
+          ];
     final done = recording.status == RecordingStatus.done;
 
     return Column(
@@ -94,41 +140,14 @@ class TranscriptView extends ConsumerWidget {
           subtitle: _timing(l10n),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                tooltip: l10n.copy,
-                icon: const Icon(Icons.copy),
-                onPressed: segments.isEmpty
-                    ? null
-                    : () => _copy(context, segments),
-              ),
-              PopupMenuButton<_Action>(
-                onSelected: (action) => switch (action) {
-                  _Action.transcribeAgain => runTranscription(
-                    context,
-                    ref,
-                    recording,
-                  ),
-                  _Action.rename => _rename(context, ref),
-                  _Action.delete => _delete(context, ref),
-                },
-                itemBuilder: (_) => [
-                  if (done)
-                    PopupMenuItem(
-                      value: _Action.transcribeAgain,
-                      child: Text(l10n.transcribeAgain),
+            children: _editing
+                ? [
+                    FilledButton(
+                      onPressed: () => setState(() => _editing = false),
+                      child: Text(l10n.done),
                     ),
-                  PopupMenuItem(
-                    value: _Action.rename,
-                    child: Text(l10n.rename),
-                  ),
-                  PopupMenuItem(
-                    value: _Action.delete,
-                    child: Text(l10n.delete),
-                  ),
-                ],
-              ),
-            ],
+                  ]
+                : _buildActions(l10n, segments, lines),
           ),
         ),
         const Divider(height: 1),
@@ -142,35 +161,94 @@ class TranscriptView extends ConsumerWidget {
                     child: Text(l10n.transcribe),
                   ),
                 )
-              : segments.isEmpty
+              : lines.isEmpty
               ? Center(child: Text(l10n.noSpeech))
-              : SelectionArea(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: segments.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 72,
-                            child: Text(
-                              formatTimestamp(
-                                Duration(milliseconds: segments[index].startMs),
-                              ),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                          Expanded(child: Text(segments[index].content)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              : _editing
+              ? _buildLines(lines)
+              : SelectionArea(child: _buildLines(lines)),
         ),
+        PlayerBar(recording: recording),
       ],
     );
+  }
+
+  List<Widget> _buildActions(
+    AppLocalizations l10n,
+    List<Segment> segments,
+    List<Segment> lines,
+  ) {
+    final done = recording.status == RecordingStatus.done;
+    return [
+      IconButton(
+        tooltip: l10n.edit,
+        icon: const Icon(Icons.edit_outlined),
+        onPressed: done && segments.isNotEmpty
+            ? () => setState(() => _editing = true)
+            : null,
+      ),
+      IconButton(
+        tooltip: l10n.copy,
+        icon: const Icon(Icons.copy),
+        onPressed: lines.isEmpty ? null : () => _copy(lines),
+      ),
+      PopupMenuButton<_Action>(
+        onSelected: (action) => switch (action) {
+          _Action.transcribeAgain => _transcribeAgain(),
+          _Action.rename => _rename(),
+          _Action.delete => _delete(),
+        },
+        itemBuilder: (_) => [
+          if (done)
+            PopupMenuItem(
+              value: _Action.transcribeAgain,
+              child: Text(l10n.transcribeAgain),
+            ),
+          PopupMenuItem(value: _Action.rename, child: Text(l10n.rename)),
+          PopupMenuItem(value: _Action.delete, child: Text(l10n.delete)),
+        ],
+      ),
+    ];
+  }
+
+  Widget _buildLines(List<Segment> lines) {
+    final provider = playbackControllerProvider(recording.id);
+    final repository = ref.read(recordingRepositoryProvider);
+    final current = ref.watch(
+      provider.select((state) => _currentLine(lines, state)),
+    );
+    return ListView.builder(
+      padding: const EdgeInsets.all(8),
+      itemCount: lines.length,
+      itemBuilder: (context, index) {
+        final segment = lines[index];
+        void play() => ref
+            .read(provider.notifier)
+            .playFrom(Duration(milliseconds: segment.startMs));
+        return _editing
+            ? EditableTranscriptLine(
+                key: ValueKey(segment.id),
+                segment: segment,
+                current: index == current,
+                onPlay: play,
+                onSave: (text) => repository.editSegment(segment, text),
+              )
+            : TranscriptLine(
+                key: ValueKey(segment.id),
+                segment: segment,
+                current: index == current,
+                onPlay: play,
+              );
+      },
+    );
+  }
+
+  /// The last line that has started, or null if playback has not.
+  static int? _currentLine(List<Segment> lines, PlaybackState state) {
+    if (!state.playing && state.position == Duration.zero) return null;
+    // Players can report slightly less than the position they were sent to.
+    final position = state.position.inMilliseconds + 100;
+    final index = lines.lastIndexWhere((line) => line.startMs <= position);
+    return index < 0 ? null : index;
   }
 
   Widget? _timing(AppLocalizations l10n) {
@@ -181,7 +259,7 @@ class TranscriptView extends ConsumerWidget {
     return Text(l10n.timing(seconds(duration), seconds(taken)));
   }
 
-  Future<void> _copy(BuildContext context, List<Segment> segments) async {
+  Future<void> _copy(List<Segment> segments) async {
     final messenger = ScaffoldMessenger.of(context);
     final copied = AppLocalizations.of(context).copied;
     await Clipboard.setData(

@@ -148,9 +148,23 @@ class RecordingRepository {
         language: Value(result.language),
         model: Value(model),
         timeTakenMs: Value(timeTaken.inMilliseconds),
+        edited: const Value(false),
       ),
     );
   });
+
+  /// Saves the user's correction of one line. An empty line is kept, but not
+  /// shown, so it can still be filled in again.
+  Future<void> editSegment(Segment segment, String content) =>
+      _database.transaction(() async {
+        await (_database.update(_database.segments)
+              ..where((s) => s.id.equals(segment.id)))
+            .write(SegmentsCompanion(content: Value(content)));
+        await _update(
+          segment.recordingId,
+          const RecordingsCompanion(edited: Value(true)),
+        );
+      });
 
   Future<void> _deleteSegments(int id) => (_database.delete(
     _database.segments,

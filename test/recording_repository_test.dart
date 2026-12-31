@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:audio_decoder/audio_decoder.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:transcript/data/database/database.dart';
 import 'package:transcript/data/database/recording_repository.dart';
 import 'package:whisper_engine/whisper_engine.dart';
@@ -134,6 +135,41 @@ void main() {
       'नमस्ते',
     );
     await stored.close();
+  });
+
+  test('recordings from the first version are kept after an update', () async {
+    final file = File('${directory.path}/old.sqlite');
+    // The tables exactly as version 0.1.0 created them.
+    final old = sqlite3.open(file.path)
+      ..execute('''
+        CREATE TABLE recordings (
+          id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+          audio_file TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
+          created_at INTEGER NOT NULL, duration_ms INTEGER NULL,
+          language TEXT NULL, model TEXT NULL, time_taken_ms INTEGER NULL);
+        CREATE TABLE segments (
+          id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+          recording_id INTEGER NOT NULL
+            REFERENCES recordings (id) ON DELETE CASCADE,
+          start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
+          content TEXT NOT NULL);
+        CREATE INDEX segments_by_recording ON segments (recording_id, start_ms);
+        INSERT INTO recordings VALUES
+          (1, 'Old', 'a.wav', 'microphone', 'done', 0, 1000, 'hindi', 'fast', 5);
+        INSERT INTO segments VALUES (1, 1, 0, 1000, 'नमस्ते');
+        PRAGMA user_version = 1;
+      ''');
+    old.close();
+    final updated = AppDatabase(NativeDatabase(file));
+    addTearDown(updated.close);
+    final saved = RecordingRepository(updated, directory);
+    final recording = (await saved.watchAll().first).single;
+    expect(recording.title, 'Old');
+    expect(recording.edited, isFalse);
+    final line = (await saved.watchSegments(1).first).single;
+    await saved.editSegment(line, 'नमस्कार');
+    expect((await saved.watchSegments(1).first).single.content, 'नमस्कार');
+    expect((await saved.find(1))!.edited, isTrue);
   });
 
   group('after a crash', () {

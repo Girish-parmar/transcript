@@ -2,7 +2,7 @@ name: transcript
 description: Offline Hindi and English voice-to-text for Android and Windows.
 publish_to: none
 
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
   sdk: ^3.14.4
@@ -29,6 +29,7 @@ dependencies:
   drift_flutter: ^0.3.1
   audio_decoder:
     path: packages/audio_decoder
+  audioplayers: ^6.8.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -38,6 +39,7 @@ dev_dependencies:
     sdk: flutter
   drift_dev: ^2.36.0
   build_runner: ^2.17.2
+  sqlite3: ^3.9.5
 
 flutter:
 

@@ -65,5 +65,11 @@
   "save": "सहेजें",
   "deleteQuestion": "“{title}” हटाएँ?",
   "deleteExplanation": "ऑडियो और उसका टेक्स्ट इस डिवाइस से हटा दिए जाएँगे।",
-  "noMediaComponents": "यह Windows MP3 या M4A फ़ाइलें नहीं खोल सकता। Windows की वैकल्पिक सुविधाओं से “Media Feature Pack” इंस्टॉल करें और फिर कोशिश करें। आपका ऑडियो सहेज लिया गया है।"
+  "noMediaComponents": "यह Windows MP3 या M4A फ़ाइलें नहीं खोल सकता। Windows की वैकल्पिक सुविधाओं से “Media Feature Pack” इंस्टॉल करें और फिर कोशिश करें। आपका ऑडियो सहेज लिया गया है।",
+  "play": "चलाएँ",
+  "playbackFailed": "यह ऑडियो चलाया नहीं जा सका।",
+  "edit": "टेक्स्ट सुधारें",
+  "done": "हो गया",
+  "replaceEditsQuestion": "आपके सुधार हटा दें?",
+  "replaceEditsExplanation": "फिर से टेक्स्ट बनाने पर नया टेक्स्ट बनेगा। आपके किए सुधार मिट जाएँगे।"
 }

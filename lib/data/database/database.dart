@@ -33,6 +33,9 @@ class Recordings extends Table {
   TextColumn get language => textEnum<SpokenLanguage>().nullable()();
   TextColumn get model => text().nullable()();
   IntColumn get timeTakenMs => integer().nullable()();
+
+  /// The user corrected the text by hand.
+  BoolColumn get edited => boolean().withDefault(const Constant(false))();
 }
 
 /// A line of a transcript.
@@ -51,10 +54,13 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) await migrator.addColumn(recordings, recordings.edited);
+    },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
 }

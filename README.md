@@ -1,8 +1,9 @@
 # Transcript: Hindi and English voice-to-text for Android and Windows
 
 **Status: usable, unfinished.** Works today: recording, importing MP3, M4A and WAV,
-offline transcription, and saved transcripts that can be copied, renamed and
-deleted. Not built yet: playback, editing, search, export and Roman-letter Hindi.
+offline transcription, audio playback that follows the text, and saved transcripts that
+can be corrected, copied, renamed and deleted. Not built yet: search, export and
+Roman-letter Hindi.
 Items marked *(planned)* do not exist.
 
 ## Build and run
@@ -86,7 +87,7 @@ Audio file ──┘                             skip silence      (hi or en)   
 ```
 
 - Transcription runs off the UI thread, so the app stays responsive.
-- Detecting speech, skipping silence, editing and export are *(planned)*.
+- Detecting speech, skipping silence and export are *(planned)*.
 - **Auto language:** Whisper knows many languages. The app compares only its
   Hindi and English scores and forces the winner, so no third language is chosen.
 - Audio is saved before transcription starts. If transcription is cancelled or the app
@@ -107,7 +108,8 @@ transcript/
 │   │   ├── recorder/             Microphone recording
 │   │   ├── importer/             File picker, sample clips
 │   │   ├── transcription/        Runs the engine, progress, cancel
-│   │   ├── transcript/           Transcript view
+│   │   ├── player/               Audio playback
+│   │   ├── transcript/           Transcript view and editing
 │   │   ├── settings/             Preferences and model management
 │   │   └── export/               TXT, SRT, DOCX (planned)
 │   ├── data/
@@ -140,11 +142,12 @@ old ones.
 
 | Table | Fields |
 |---|---|
-| `recordings` | id, title, audio_file, source, status, created_at, duration_ms, language, model, time_taken_ms |
+| `recordings` | id, title, audio_file, source, status, created_at, duration_ms, language, model, time_taken_ms, edited |
 | `segments` | id, recording_id, start_ms, end_ms, content |
 
 `status` is one of recording, pending, running, done, failed. After changing a table
-in `lib/data/database/database.dart`, run `dart run build_runner build`.
+in `lib/data/database/database.dart`, raise `schemaVersion`, add the upgrade step, and run
+`dart run build_runner build`.
 
 The audio is kept next to the database in the app's private folder. Recordings are
 16 kHz mono WAV, about 115 MB per hour, so a crash loses little or nothing: an
@@ -188,8 +191,8 @@ get a new version. To sign on your own computer, set `ANDROID_KEYSTORE_FILE` and
 1. **Engine test:** accuracy measured on public recordings. Speed on a real phone
    and PC is still to be measured.
 2. **Core app:** record, import, transcribe, save, view.
-3. **Editing and export:** edit, playback sync, search, TXT/SRT/DOCX, and the
-   Devanagari/Roman switch.
+3. **Editing and export:** edit and playback are done; search, TXT/SRT/DOCX and the
+   Devanagari/Roman switch are next.
 4. **Polish:** setup flow, Hindi interface, Windows layout, error handling.
 5. **Release:** signing, installers, store listing, privacy policy.
 

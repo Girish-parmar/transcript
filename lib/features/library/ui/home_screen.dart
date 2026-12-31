@@ -12,6 +12,7 @@ import '../../../data/database/database.dart';
 import '../../../data/database/recording_repository.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../importer/logic/audio_source.dart';
+import '../../player/logic/playback_controller.dart';
 import '../../settings/ui/language_pickers.dart';
 import '../../transcript/ui/transcript_screen.dart';
 import '../../transcription/logic/transcription_controller.dart';
@@ -41,6 +42,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _record() async {
+    // The microphone would pick up the sound.
+    ref.invalidate(playbackControllerProvider);
     final recording = await context.push<Recording>(Routes.record);
     if (recording != null) await _transcribe(recording);
   }

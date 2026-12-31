@@ -6,6 +6,7 @@ import '../../../app/router.dart';
 import '../../../data/database/database.dart';
 import '../../../data/models/model_controller.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../player/logic/playback_controller.dart';
 import '../../settings/logic/settings.dart';
 import '../logic/transcription_controller.dart';
 import 'progress_screen.dart';
@@ -30,6 +31,8 @@ Future<TranscriptionOutcome> runTranscription(
     router.push(Routes.settings);
     return TranscriptionOutcome.cancelled;
   }
+
+  ref.invalidate(playbackControllerProvider);
 
   // Not a named route: those open a moment later, so closing one again when the
   // audio fails at once could close the wrong screen.

@@ -111,6 +111,19 @@ class $RecordingsTable extends Recordings
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _editedMeta = const VerificationMeta('edited');
+  @override
+  late final GeneratedColumn<bool> edited = GeneratedColumn<bool>(
+    'edited',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("edited" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -123,6 +136,7 @@ class $RecordingsTable extends Recordings
     language,
     model,
     timeTakenMs,
+    edited,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -184,6 +198,12 @@ class $RecordingsTable extends Recordings
         ),
       );
     }
+    if (data.containsKey('edited')) {
+      context.handle(
+        _editedMeta,
+        edited.isAcceptableOrUnknown(data['edited']!, _editedMeta),
+      );
+    }
     return context;
   }
 
@@ -239,6 +259,10 @@ class $RecordingsTable extends Recordings
         DriftSqlType.int,
         data['${effectivePrefix}time_taken_ms'],
       ),
+      edited: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}edited'],
+      )!,
     );
   }
 
@@ -270,6 +294,9 @@ class Recording extends DataClass implements Insertable<Recording> {
   final SpokenLanguage? language;
   final String? model;
   final int? timeTakenMs;
+
+  /// The user corrected the text by hand.
+  final bool edited;
   const Recording({
     required this.id,
     required this.title,
@@ -281,6 +308,7 @@ class Recording extends DataClass implements Insertable<Recording> {
     this.language,
     this.model,
     this.timeTakenMs,
+    required this.edited,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -313,6 +341,7 @@ class Recording extends DataClass implements Insertable<Recording> {
     if (!nullToAbsent || timeTakenMs != null) {
       map['time_taken_ms'] = Variable<int>(timeTakenMs);
     }
+    map['edited'] = Variable<bool>(edited);
     return map;
   }
 
@@ -336,6 +365,7 @@ class Recording extends DataClass implements Insertable<Recording> {
       timeTakenMs: timeTakenMs == null && nullToAbsent
           ? const Value.absent()
           : Value(timeTakenMs),
+      edited: Value(edited),
     );
   }
 
@@ -361,6 +391,7 @@ class Recording extends DataClass implements Insertable<Recording> {
       ),
       model: serializer.fromJson<String?>(json['model']),
       timeTakenMs: serializer.fromJson<int?>(json['timeTakenMs']),
+      edited: serializer.fromJson<bool>(json['edited']),
     );
   }
   @override
@@ -383,6 +414,7 @@ class Recording extends DataClass implements Insertable<Recording> {
       ),
       'model': serializer.toJson<String?>(model),
       'timeTakenMs': serializer.toJson<int?>(timeTakenMs),
+      'edited': serializer.toJson<bool>(edited),
     };
   }
 
@@ -397,6 +429,7 @@ class Recording extends DataClass implements Insertable<Recording> {
     Value<SpokenLanguage?> language = const Value.absent(),
     Value<String?> model = const Value.absent(),
     Value<int?> timeTakenMs = const Value.absent(),
+    bool? edited,
   }) => Recording(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -408,6 +441,7 @@ class Recording extends DataClass implements Insertable<Recording> {
     language: language.present ? language.value : this.language,
     model: model.present ? model.value : this.model,
     timeTakenMs: timeTakenMs.present ? timeTakenMs.value : this.timeTakenMs,
+    edited: edited ?? this.edited,
   );
   Recording copyWithCompanion(RecordingsCompanion data) {
     return Recording(
@@ -425,6 +459,7 @@ class Recording extends DataClass implements Insertable<Recording> {
       timeTakenMs: data.timeTakenMs.present
           ? data.timeTakenMs.value
           : this.timeTakenMs,
+      edited: data.edited.present ? data.edited.value : this.edited,
     );
   }
 
@@ -440,7 +475,8 @@ class Recording extends DataClass implements Insertable<Recording> {
           ..write('durationMs: $durationMs, ')
           ..write('language: $language, ')
           ..write('model: $model, ')
-          ..write('timeTakenMs: $timeTakenMs')
+          ..write('timeTakenMs: $timeTakenMs, ')
+          ..write('edited: $edited')
           ..write(')'))
         .toString();
   }
@@ -457,6 +493,7 @@ class Recording extends DataClass implements Insertable<Recording> {
     language,
     model,
     timeTakenMs,
+    edited,
   );
   @override
   bool operator ==(Object other) =>
@@ -471,7 +508,8 @@ class Recording extends DataClass implements Insertable<Recording> {
           other.durationMs == this.durationMs &&
           other.language == this.language &&
           other.model == this.model &&
-          other.timeTakenMs == this.timeTakenMs);
+          other.timeTakenMs == this.timeTakenMs &&
+          other.edited == this.edited);
 }
 
 class RecordingsCompanion extends UpdateCompanion<Recording> {
@@ -485,6 +523,7 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
   final Value<SpokenLanguage?> language;
   final Value<String?> model;
   final Value<int?> timeTakenMs;
+  final Value<bool> edited;
   const RecordingsCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
@@ -496,6 +535,7 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
     this.language = const Value.absent(),
     this.model = const Value.absent(),
     this.timeTakenMs = const Value.absent(),
+    this.edited = const Value.absent(),
   });
   RecordingsCompanion.insert({
     this.id = const Value.absent(),
@@ -508,6 +548,7 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
     this.language = const Value.absent(),
     this.model = const Value.absent(),
     this.timeTakenMs = const Value.absent(),
+    this.edited = const Value.absent(),
   }) : title = Value(title),
        audioFile = Value(audioFile),
        source = Value(source),
@@ -524,6 +565,7 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
     Expression<String>? language,
     Expression<String>? model,
     Expression<int>? timeTakenMs,
+    Expression<bool>? edited,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -536,6 +578,7 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
       if (language != null) 'language': language,
       if (model != null) 'model': model,
       if (timeTakenMs != null) 'time_taken_ms': timeTakenMs,
+      if (edited != null) 'edited': edited,
     });
   }
 
@@ -550,6 +593,7 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
     Value<SpokenLanguage?>? language,
     Value<String?>? model,
     Value<int?>? timeTakenMs,
+    Value<bool>? edited,
   }) {
     return RecordingsCompanion(
       id: id ?? this.id,
@@ -562,6 +606,7 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
       language: language ?? this.language,
       model: model ?? this.model,
       timeTakenMs: timeTakenMs ?? this.timeTakenMs,
+      edited: edited ?? this.edited,
     );
   }
 
@@ -604,6 +649,9 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
     if (timeTakenMs.present) {
       map['time_taken_ms'] = Variable<int>(timeTakenMs.value);
     }
+    if (edited.present) {
+      map['edited'] = Variable<bool>(edited.value);
+    }
     return map;
   }
 
@@ -619,7 +667,8 @@ class RecordingsCompanion extends UpdateCompanion<Recording> {
           ..write('durationMs: $durationMs, ')
           ..write('language: $language, ')
           ..write('model: $model, ')
-          ..write('timeTakenMs: $timeTakenMs')
+          ..write('timeTakenMs: $timeTakenMs, ')
+          ..write('edited: $edited')
           ..write(')'))
         .toString();
   }
@@ -1023,6 +1072,7 @@ typedef $$RecordingsTableCreateCompanionBuilder = RecordingsCompanion Function({
   Value<SpokenLanguage?> language,
   Value<String?> model,
   Value<int?> timeTakenMs,
+  Value<bool> edited,
 });
 typedef $$RecordingsTableUpdateCompanionBuilder = RecordingsCompanion Function({
   Value<int> id,
@@ -1035,6 +1085,7 @@ typedef $$RecordingsTableUpdateCompanionBuilder = RecordingsCompanion Function({
   Value<SpokenLanguage?> language,
   Value<String?> model,
   Value<int?> timeTakenMs,
+  Value<bool> edited,
 });
 
 final class $$RecordingsTableReferences
@@ -1123,6 +1174,11 @@ class $$RecordingsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get edited => $composableBuilder(
+    column: $table.edited,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> segmentsRefs(
     Expression<bool> Function($$SegmentsTableFilterComposer f) f,
   ) {
@@ -1207,6 +1263,11 @@ class $$RecordingsTableOrderingComposer
     column: $table.timeTakenMs,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get edited => $composableBuilder(
+    column: $table.edited,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RecordingsTableAnnotationComposer
@@ -1251,6 +1312,9 @@ class $$RecordingsTableAnnotationComposer
     column: $table.timeTakenMs,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get edited =>
+      $composableBuilder(column: $table.edited, builder: (column) => column);
 
   Expression<T> segmentsRefs<T extends Object>(
     Expression<T> Function($$SegmentsTableAnnotationComposer a) f,
@@ -1316,6 +1380,7 @@ class $$RecordingsTableTableManager
                 Value<SpokenLanguage?> language = const Value.absent(),
                 Value<String?> model = const Value.absent(),
                 Value<int?> timeTakenMs = const Value.absent(),
+                Value<bool> edited = const Value.absent(),
               }) => RecordingsCompanion(
                 id: id,
                 title: title,
@@ -1327,6 +1392,7 @@ class $$RecordingsTableTableManager
                 language: language,
                 model: model,
                 timeTakenMs: timeTakenMs,
+                edited: edited,
               ),
           createCompanionCallback:
               ({
@@ -1340,6 +1406,7 @@ class $$RecordingsTableTableManager
                 Value<SpokenLanguage?> language = const Value.absent(),
                 Value<String?> model = const Value.absent(),
                 Value<int?> timeTakenMs = const Value.absent(),
+                Value<bool> edited = const Value.absent(),
               }) => RecordingsCompanion.insert(
                 id: id,
                 title: title,
@@ -1351,6 +1418,7 @@ class $$RecordingsTableTableManager
                 language: language,
                 model: model,
                 timeTakenMs: timeTakenMs,
+                edited: edited,
               ),
           withReferenceMapper: (p0) => p0
               .map(

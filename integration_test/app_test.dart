@@ -15,6 +15,8 @@ import 'package:transcript/data/database/database.dart';
 import 'package:transcript/data/database/recording_repository.dart';
 import 'package:transcript/data/models/model_store.dart';
 import 'package:transcript/data/models/speech_model.dart';
+import 'package:transcript/features/player/logic/playback_controller.dart';
+import 'package:transcript/features/transcript/ui/transcript_line.dart';
 import 'package:transcript/main.dart' as app;
 
 void main() {
@@ -41,9 +43,10 @@ void main() {
 
     await app.main();
     await waitFor(find.text('English sample'));
-    final repository = ProviderScope.containerOf(
+    final container = ProviderScope.containerOf(
       tester.element(find.byType(TranscriptApp)),
-    ).read(recordingRepositoryProvider);
+    );
+    final repository = container.read(recordingRepositoryProvider);
 
     Future<Recording> waitForTranscript(int count) async {
       final deadline = DateTime.now().add(const Duration(minutes: 5));
@@ -76,6 +79,33 @@ void main() {
     final words = await repository.watchSegments(english.id).first;
     expect(words.map((s) => s.content).join(' '), contains('water'));
     await waitFor(find.textContaining('water'));
+
+    // The real player moves forward and can be paused.
+    Future<void> playUntil(Recording recording, Duration position) async {
+      final provider = playbackControllerProvider(recording.id);
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (container.read(provider).position < position) {
+        final state = container.read(provider);
+        if (state.failed || DateTime.now().isAfter(deadline)) {
+          fail('Stuck at ${state.position}, failed: ${state.failed}');
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.tap(find.byTooltip('Play'));
+    await playUntil(english, const Duration(seconds: 1));
+    await tester.tap(find.byTooltip('Pause'));
+    await waitFor(find.byTooltip('Play'));
+
+    // A correction is saved.
+    await tester.tap(find.byTooltip('Edit text'));
+    await waitFor(find.byType(TextField));
+    await tester.enterText(find.byType(TextField).first, 'Corrected text');
+    await tester.tap(find.text('Done'));
+    await waitFor(find.byType(TranscriptLine));
+    await waitFor(find.text('Corrected text'));
+    expect((await repository.find(english.id))!.edited, isTrue);
     await backHome();
 
     // MP3 (stereo, 44.1 kHz) and WAV.
@@ -83,7 +113,27 @@ void main() {
     expect((await waitForTranscript(2)).durationMs, closeTo(8800, 200));
     await backHome();
     await tester.tap(find.text('Mixed sample'));
-    expect((await waitForTranscript(3)).durationMs, closeTo(7000, 200));
+    final mixed = await waitForTranscript(3);
+    expect(mixed.durationMs, closeTo(7000, 200));
+
+    // Deleting works while the file is playing.
+    await waitFor(find.byTooltip('Play'));
+    await tester.tap(find.byTooltip('Play'));
+    await playUntil(mixed, const Duration(milliseconds: 500));
+    await tester.tap(find.byIcon(Icons.adaptive.more));
+    await waitFor(find.text('Delete').hitTestable());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Delete'));
+    await waitFor(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    while (repository.audioFile(mixed).existsSync() &&
+        DateTime.now().isBefore(deadline)) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(repository.audioFile(mixed).existsSync(), isFalse);
+    expect(await repository.find(mixed.id), isNull);
     await backHome();
 
     // A file that is not audio.
@@ -108,7 +158,7 @@ void main() {
     await waitFor(find.text('Pause'));
     await tester.pump(const Duration(seconds: 2));
     await tester.tap(find.text('Stop and transcribe'));
-    final recorded = await waitForTranscript(4);
+    final recorded = await waitForTranscript(3);
     expect(recorded.source, RecordingSource.microphone);
     expect(recorded.durationMs, inInclusiveRange(5000, 12000));
   }, timeout: const Timeout(Duration(minutes: 20)));
