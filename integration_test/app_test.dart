@@ -101,8 +101,13 @@ void main() {
 
     // A correction is saved.
     await tester.tap(find.byTooltip('Edit text'));
-    await waitFor(find.byType(TextField));
-    await tester.enterText(find.byType(TextField).first, 'Corrected text');
+    // In a wide window, the search field is visible too.
+    final lines = find.descendant(
+      of: find.byType(EditableTranscriptLine),
+      matching: find.byType(TextField),
+    );
+    await waitFor(lines);
+    await tester.enterText(lines.first, 'Corrected text');
     await tester.tap(find.text('Done'));
     await waitFor(find.byType(TranscriptLine));
     await waitFor(find.text('Corrected text'));

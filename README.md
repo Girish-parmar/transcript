@@ -87,7 +87,7 @@ Audio file ──┘                             skip silence      (hi or en)   
 ```
 
 - Transcription runs off the UI thread, so the app stays responsive.
-- Detecting speech, and skipping silence are *(planned)*.
+- Detecting speech and skipping silence are *(planned)*.
 - **Auto language:** Whisper knows many languages. The app compares only its
   Hindi and English scores and forces the winner, so no third language is chosen.
 - Audio is saved before transcription starts. If transcription is cancelled or the app
@@ -110,9 +110,8 @@ transcript/
 │   │   ├── transcription/        Runs the engine, progress, cancel
 │   │   ├── player/               Audio playback
 │   │   ├── transcript/           Transcript view and editing
-│   │   ├── export/               TXT, SRT and Word files, saving and sharing
 │   │   ├── settings/             Preferences and model management
-│   │   └── export/               TXT, SRT, DOCX (planned)
+│   │   └── export/               TXT, SRT and Word files, saving and sharing
 │   ├── data/
 │   │   ├── models/               Model list, download, checksum check
 │   │   └── database/             Tables, saved recordings, crash recovery
