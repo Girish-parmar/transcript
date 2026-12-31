@@ -102,5 +102,18 @@
   "edit": "Edit text",
   "done": "Done",
   "replaceEditsQuestion": "Replace your corrections?",
-  "replaceEditsExplanation": "Transcribing again creates new text. The corrections you made will be lost."
+  "replaceEditsExplanation": "Transcribing again creates new text. The corrections you made will be lost.",
+  "export": "Save or share",
+  "share": "Share",
+  "fileSaved": "File saved",
+  "exportFailed": "The file could not be saved or shared.",
+  "formatWord": "Word (.docx)",
+  "formatWordUse": "Text with times, to edit or print",
+  "formatText": "Text (.txt)",
+  "formatTextUse": "Only the words",
+  "formatSrt": "Subtitles (.srt)",
+  "formatSrtUse": "For adding captions to a video",
+  "search": "Search transcripts",
+  "clearSearch": "Clear search",
+  "noMatches": "Nothing found"
 }

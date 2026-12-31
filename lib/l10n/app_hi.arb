@@ -71,5 +71,18 @@
   "edit": "टेक्स्ट सुधारें",
   "done": "हो गया",
   "replaceEditsQuestion": "आपके सुधार हटा दें?",
-  "replaceEditsExplanation": "फिर से टेक्स्ट बनाने पर नया टेक्स्ट बनेगा। आपके किए सुधार मिट जाएँगे।"
+  "replaceEditsExplanation": "फिर से टेक्स्ट बनाने पर नया टेक्स्ट बनेगा। आपके किए सुधार मिट जाएँगे।",
+  "export": "सहेजें या शेयर करें",
+  "share": "शेयर करें",
+  "fileSaved": "फ़ाइल सहेज ली गई",
+  "exportFailed": "फ़ाइल सहेजी या शेयर नहीं की जा सकी।",
+  "formatWord": "Word (.docx)",
+  "formatWordUse": "समय के साथ टेक्स्ट, सुधारने या प्रिंट करने के लिए",
+  "formatText": "टेक्स्ट (.txt)",
+  "formatTextUse": "केवल शब्द",
+  "formatSrt": "सबटाइटल (.srt)",
+  "formatSrtUse": "वीडियो में कैप्शन जोड़ने के लिए",
+  "search": "टेक्स्ट खोजें",
+  "clearSearch": "खोज मिटाएँ",
+  "noMatches": "कुछ नहीं मिला"
 }

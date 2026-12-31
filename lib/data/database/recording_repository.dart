@@ -20,6 +20,15 @@ final recordingsProvider = StreamProvider<List<Recording>>(
   (ref) => ref.watch(recordingRepositoryProvider).watchAll(),
 );
 
+/// Recordings that contain a text, newest first.
+final searchProvider = StreamProvider.autoDispose
+    .family<List<SearchMatch>, String>(
+      (ref, text) => ref.watch(recordingRepositoryProvider).search(text),
+    );
+
+/// [line] is the first matching line, or null if only the title matches.
+typedef SearchMatch = ({Recording recording, String? line});
+
 final recordingProvider = StreamProvider.autoDispose.family<Recording?, int>(
   (ref, id) => ref.watch(recordingRepositoryProvider).watch(id),
 );
@@ -48,6 +57,44 @@ class RecordingRepository {
               (r) => OrderingTerm.desc(r.id),
             ]))
           .watch();
+
+  Stream<List<SearchMatch>> search(String text) {
+    // % and _ have a special meaning in LIKE.
+    final escaped = text.replaceAllMapped(
+      RegExp('[!%_]'),
+      (match) => '!${match[0]}',
+    );
+    return _database
+        .customSelect(
+          '''
+          SELECT * FROM (
+            SELECT r.*, (
+              SELECT content FROM segments
+              WHERE recording_id = r.id AND content LIKE ?1 ESCAPE '!'
+              ORDER BY start_ms LIMIT 1
+            ) AS line
+            FROM recordings r WHERE r.status <> ?2
+          )
+          WHERE line IS NOT NULL OR title LIKE ?1 ESCAPE '!'
+          ORDER BY created_at DESC, id DESC
+          ''',
+          variables: [
+            Variable('%$escaped%'),
+            Variable(RecordingStatus.recording.name),
+          ],
+          readsFrom: {_database.recordings, _database.segments},
+        )
+        .watch()
+        .map(
+          (rows) => [
+            for (final row in rows)
+              (
+                recording: _database.recordings.map(row.data),
+                line: row.readNullable<String>('line'),
+              ),
+          ],
+        );
+  }
 
   Stream<Recording?> watch(int id) => (_database.select(
     _database.recordings,

@@ -108,6 +108,28 @@ void main() {
     );
   });
 
+  test('search looks in titles and text', () async {
+    final first = await add();
+    final second = await add();
+    await save(first, ['आज मौसम अच्छा है', '100% Sure', 'sure again']);
+    await repository.rename(second.id, 'Team_meeting');
+    Future<List<(int, String?)>> search(String text) async => [
+      for (final match in await repository.search(text).first)
+        (match.recording.id, match.line),
+    ];
+
+    expect(await search('मौसम'), [(first.id, 'आज मौसम अच्छा है')]);
+    expect(await search('SURE'), [(first.id, '100% Sure')]);
+    expect(await search('team'), [(second.id, null)]);
+    // Special characters mean themselves.
+    expect(await search('0%'), [(first.id, '100% Sure')]);
+    expect(await search('m_m'), [(second.id, null)]);
+    for (final text in ['%', '_', '!', "'", r'\']) {
+      expect(await search('x$text'), isEmpty);
+    }
+    expect(await search('m%g'), isEmpty);
+  });
+
   test('data survives closing the app', () async {
     final file = File('${directory.path}/test.sqlite');
     var stored = AppDatabase(NativeDatabase(file));

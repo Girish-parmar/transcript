@@ -15,6 +15,8 @@ import 'package:transcript/data/database/recording_repository.dart';
 import 'package:transcript/data/models/model_controller.dart';
 import 'package:transcript/data/models/model_store.dart';
 import 'package:transcript/data/models/speech_model.dart';
+import 'package:transcript/features/export/logic/file_exporter.dart';
+import 'package:transcript/features/export/logic/transcript_file.dart';
 import 'package:transcript/features/importer/logic/audio_source.dart';
 import 'package:transcript/features/player/logic/audio_playback.dart';
 import 'package:transcript/features/recorder/logic/voice_recorder.dart';
@@ -133,6 +135,26 @@ class FakePlayback implements AudioPlayback {
   Stream<void> get completed => _completed.stream;
 }
 
+class FakeExporter implements FileExporter {
+  final saved = <TranscriptFile>[];
+  final shared = <TranscriptFile>[];
+  bool accept = true;
+  bool broken = false;
+
+  @override
+  Future<bool> save(TranscriptFile file) async {
+    if (broken) throw const FileSystemException('full');
+    if (accept) saved.add(file);
+    return accept;
+  }
+
+  @override
+  bool get canShare => true;
+
+  @override
+  Future<void> share(TranscriptFile file) async => shared.add(file);
+}
+
 class FakeBackground implements BackgroundWork {
   final log = <String>[];
 
@@ -153,6 +175,7 @@ void main() {
   late FakeRecorder recorder;
   late FakeBackground background;
   late FakePlayback playback;
+  late FakeExporter exporter;
   late List<String> played;
   late bool playbackBroken;
   late AppDatabase database;
@@ -165,6 +188,7 @@ void main() {
     recorder = FakeRecorder();
     background = FakeBackground();
     played = [];
+    exporter = FakeExporter();
     playbackBroken = false;
     database = AppDatabase(NativeDatabase.memory());
     repository = RecordingRepository(
@@ -232,6 +256,7 @@ void main() {
           ),
           voiceRecorderProvider.overrideWithValue(() => recorder),
           backgroundWorkProvider.overrideWithValue(background),
+          fileExporterProvider.overrideWithValue(exporter),
           audioPlaybackProvider.overrideWithValue(
             () => playback = FakePlayback(played, broken: playbackBroken),
           ),
@@ -572,6 +597,56 @@ void main() {
     await settle(tester);
     expect(find.text('नमस्ते दुनिया'), findsOneWidget);
     expect((await saved(tester)).single.edited, isFalse);
+  });
+
+  testWidgets('saves and shares in the chosen format', (tester) async {
+    await openTranscript(tester);
+    Future<void> open() => tap(tester, find.byTooltip('Save or share'));
+
+    await open();
+    await tap(tester, find.text('Save'));
+    expect(exporter.saved.single.name, 'talk.docx');
+    expect(find.text('File saved'), findsOneWidget);
+
+    await open();
+    await tap(tester, find.text('Subtitles (.srt)'));
+    await tap(tester, find.text('Share'));
+    expect(exporter.shared.single.name, 'talk.srt');
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('cancelled or failed saving keeps the choices open', (
+    tester,
+  ) async {
+    await openTranscript(tester);
+    exporter.accept = false;
+    await tap(tester, find.byTooltip('Save or share'));
+    await tap(tester, find.text('Save'));
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.textContaining('could not be saved'), findsNothing);
+    exporter.broken = true;
+    await tap(tester, find.text('Save'));
+    expect(find.textContaining('could not be saved'), findsOneWidget);
+  });
+
+  testWidgets('searches and shows the matching line', (tester) async {
+    await start(tester);
+    expect(find.byType(TextField), findsNothing);
+    await tap(tester, find.text('Import audio'));
+    engine.running!.complete(result);
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+
+    await tester.enterText(find.byType(TextField), 'दुनिया');
+    await settle(tester);
+    expect(find.textContaining('नमस्ते दुनिया'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'xyz');
+    await settle(tester);
+    expect(find.text('Nothing found'), findsOneWidget);
+    expect(find.text('talk.mp3'), findsNothing);
+    await tap(tester, find.byTooltip('Clear search'));
+    expect(find.text('talk.mp3'), findsOneWidget);
   });
 
   testWidgets('wide windows show the list and transcript together', (

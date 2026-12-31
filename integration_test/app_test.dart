@@ -107,7 +107,34 @@ void main() {
     await waitFor(find.byType(TranscriptLine));
     await waitFor(find.text('Corrected text'));
     expect((await repository.find(english.id))!.edited, isTrue);
+
+    // Android's own screens are operated by tool/ci/android_test.sh. Nothing
+    // can press the buttons of the Windows save window here.
+    if (Platform.isAndroid) {
+      for (final button in ['Save', 'Share']) {
+        await tester.tap(find.byTooltip('Save or share'));
+        await waitFor(find.text('Subtitles (.srt)').hitTestable());
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.text('Subtitles (.srt)'));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.text(button));
+        final deadline = DateTime.now().add(const Duration(minutes: 1));
+        while (find.byType(AlertDialog).evaluate().isNotEmpty &&
+            DateTime.now().isBefore(deadline)) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        expect(find.byType(AlertDialog), findsNothing, reason: button);
+      }
+    }
     await backHome();
+
+    // Search finds the corrected line.
+    final search = find.byType(TextField);
+    await tester.ensureVisible(search);
+    await tester.enterText(search, 'corrected');
+    await waitFor(find.textContaining('Corrected text'));
+    await tester.enterText(search, '');
+    await tester.pump(const Duration(seconds: 1));
 
     // MP3 (stereo, 44.1 kHz) and WAV.
     await tester.tap(find.text('Hindi sample'));

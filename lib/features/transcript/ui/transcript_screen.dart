@@ -7,6 +7,8 @@ import 'package:whisper_engine/whisper_engine.dart';
 import '../../../data/database/database.dart';
 import '../../../data/database/recording_repository.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../export/logic/transcript_file.dart';
+import '../../export/ui/export_dialog.dart';
 import '../../player/logic/playback_controller.dart';
 import '../../player/ui/player_bar.dart';
 import '../../transcription/ui/run_transcription.dart';
@@ -33,7 +35,7 @@ class TranscriptScreen extends ConsumerWidget {
   }
 }
 
-enum _Action { transcribeAgain, rename, delete }
+enum _Action { copy, transcribeAgain, rename, delete }
 
 /// The text of a recording. Also shown beside the list in wide windows.
 class TranscriptView extends ConsumerStatefulWidget {
@@ -187,17 +189,26 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
             : null,
       ),
       IconButton(
-        tooltip: l10n.copy,
-        icon: const Icon(Icons.copy),
-        onPressed: lines.isEmpty ? null : () => _copy(lines),
+        tooltip: l10n.export,
+        icon: const Icon(Icons.share_outlined),
+        onPressed: lines.isEmpty
+            ? null
+            : () => showDialog<void>(
+                context: context,
+                builder: (_) =>
+                    ExportDialog(title: recording.title, lines: lines),
+              ),
       ),
       PopupMenuButton<_Action>(
         onSelected: (action) => switch (action) {
+          _Action.copy => _copy(lines),
           _Action.transcribeAgain => _transcribeAgain(),
           _Action.rename => _rename(),
           _Action.delete => _delete(),
         },
         itemBuilder: (_) => [
+          if (lines.isNotEmpty)
+            PopupMenuItem(value: _Action.copy, child: Text(l10n.copy)),
           if (done)
             PopupMenuItem(
               value: _Action.transcribeAgain,
@@ -262,9 +273,7 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
   Future<void> _copy(List<Segment> segments) async {
     final messenger = ScaffoldMessenger.of(context);
     final copied = AppLocalizations.of(context).copied;
-    await Clipboard.setData(
-      ClipboardData(text: segments.map((s) => s.content).join('\n')),
-    );
+    await Clipboard.setData(ClipboardData(text: plainText(segments)));
     messenger.showSnackBar(SnackBar(content: Text(copied)));
   }
 }

@@ -2,8 +2,8 @@
 
 **Status: usable, unfinished.** Works today: recording, importing MP3, M4A and WAV,
 offline transcription, audio playback that follows the text, and saved transcripts that
-can be corrected, copied, renamed and deleted. Not built yet: search, export and
-Roman-letter Hindi.
+can be searched, corrected, renamed, deleted, and saved or shared as text, subtitles or
+Word files. Not built yet: Roman-letter Hindi.
 Items marked *(planned)* do not exist.
 
 ## Build and run
@@ -87,7 +87,7 @@ Audio file ──┘                             skip silence      (hi or en)   
 ```
 
 - Transcription runs off the UI thread, so the app stays responsive.
-- Detecting speech, skipping silence and export are *(planned)*.
+- Detecting speech, and skipping silence are *(planned)*.
 - **Auto language:** Whisper knows many languages. The app compares only its
   Hindi and English scores and forces the winner, so no third language is chosen.
 - Audio is saved before transcription starts. If transcription is cancelled or the app
@@ -110,6 +110,7 @@ transcript/
 │   │   ├── transcription/        Runs the engine, progress, cancel
 │   │   ├── player/               Audio playback
 │   │   ├── transcript/           Transcript view and editing
+│   │   ├── export/               TXT, SRT and Word files, saving and sharing
 │   │   ├── settings/             Preferences and model management
 │   │   └── export/               TXT, SRT, DOCX (planned)
 │   ├── data/
@@ -191,8 +192,7 @@ get a new version. To sign on your own computer, set `ANDROID_KEYSTORE_FILE` and
 1. **Engine test:** accuracy measured on public recordings. Speed on a real phone
    and PC is still to be measured.
 2. **Core app:** record, import, transcribe, save, view.
-3. **Editing and export:** edit and playback are done; search, TXT/SRT/DOCX and the
-   Devanagari/Roman switch are next.
+3. **Editing and export:** done except the Devanagari/Roman switch.
 4. **Polish:** setup flow, Hindi interface, Windows layout, error handling.
 5. **Release:** signing, installers, store listing, privacy policy.
 

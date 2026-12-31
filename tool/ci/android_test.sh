@@ -1,14 +1,33 @@
 #!/bin/bash
-# Runs the whole-app test on an emulator. Allows the microphone as soon as the
-# app is installed, and checks that recording shows Android's background notice.
+# Runs the whole-app test on an emulator. The test cannot touch Android's own
+# screens, so this grants permissions, presses "Save" and closes the share list.
+# It also checks that recording shows Android's background notice.
 package=com.girishparmar.transcript
 services=$(mktemp)
+screens=$(mktemp)
 (
   while true; do
     adb shell pm grant $package android.permission.RECORD_AUDIO >/dev/null 2>&1
     adb shell pm grant $package android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
     adb shell dumpsys activity services $package 2>/dev/null |
       grep -E "isForeground=true" >> "$services"
+    focus=$(adb shell dumpsys window 2>/dev/null | grep mCurrentFocus)
+    case "$focus" in
+      *documentsui*)
+        echo "save: $focus" >> "$screens"
+        adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+        bounds=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' |
+          grep -iE 'text="save"' | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1)
+        if [[ $bounds =~ ([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+) ]]; then
+          adb shell input tap $(((BASH_REMATCH[1] + BASH_REMATCH[3]) / 2)) \
+            $(((BASH_REMATCH[2] + BASH_REMATCH[4]) / 2))
+        fi
+        ;;
+      *Chooser* | *Resolver* | *intentresolver*)
+        echo "share: $focus" >> "$screens"
+        adb shell input keyevent BACK
+        ;;
+    esac
     sleep 1
   done
 ) &
@@ -18,8 +37,13 @@ result=$?
 kill $watcher
 echo "Background service states seen:"
 sort "$services" | uniq -c
-if [ $result = 0 ] && ! [ -s "$services" ]; then
-  echo "The background service never ran."
-  exit 1
-fi
-exit $result
+echo "Android screens seen:"
+sort "$screens" | uniq -c
+echo "Saved subtitles:"
+saved=$(adb shell 'cat /sdcard/Download/*.srt')
+echo "$saved"
+[ $result = 0 ] || exit $result
+fail() { echo "$1"; exit 1; }
+[ -s "$services" ] || fail "The background service never ran."
+grep -q "^share" "$screens" || fail "The share list never opened."
+grep -q "Corrected text" <<< "$saved" || fail "The saved file is missing or wrong."

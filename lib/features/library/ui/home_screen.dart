@@ -31,6 +31,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// The recording shown beside the list; the newest if null.
   int? _selected;
 
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   bool get _wide => MediaQuery.sizeOf(context).width >= _wideLayout;
 
   void _open(int id) {
@@ -98,7 +106,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final shown =
         recordings?.where((r) => r.id == _selected).firstOrNull ??
         recordings?.firstOrNull;
-    final list = _buildList(l10n, recordings, _wide ? shown : null);
+    final query = _search.text.trim();
+    final matches = query.isEmpty
+        ? [
+            for (final recording in recordings ?? <Recording>[])
+              (recording: recording, line: null),
+          ]
+        : ref.watch(searchProvider(query)).value;
+    final list = _buildList(
+      l10n,
+      matches,
+      _wide ? shown : null,
+      empty: recordings?.isEmpty ?? false,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -132,20 +152,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Widget _buildList(
     AppLocalizations l10n,
-    List<Recording>? recordings,
-    Recording? selected,
-  ) {
-    final count = recordings?.length ?? 0;
+    List<SearchMatch>? matches,
+    Recording? selected, {
+    required bool empty,
+  }) {
+    final count = matches?.length ?? 0;
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       // The controls come first, then one row for each recording.
       itemCount: count + 1,
       itemBuilder: (context, index) {
-        if (index == 0) return _buildControls(l10n, empty: recordings?.isEmpty);
-        final recording = recordings![index - 1];
+        if (index == 0) {
+          return _buildControls(
+            l10n,
+            empty: empty,
+            noMatches: matches?.isEmpty ?? false,
+          );
+        }
+        final (:recording, :line) = matches![index - 1];
         return ListTile(
           title: Text(recording.title),
-          subtitle: Text(_describe(l10n, recording)),
+          subtitle: Text(
+            [_describe(l10n, recording), ?line].join('\n'),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
           selected: recording.id == selected?.id,
           onTap: () => _open(recording.id),
         );
@@ -164,7 +195,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ].join(' · ');
   }
 
-  Widget _buildControls(AppLocalizations l10n, {bool? empty}) {
+  Widget _buildControls(
+    AppLocalizations l10n, {
+    required bool empty,
+    required bool noMatches,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -206,10 +241,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
         const Divider(height: 32),
-        if (empty ?? false)
+        if (!empty)
+          TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: l10n.search,
+              isDense: true,
+              border: const OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: l10n.clearSearch,
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(_search.clear),
+                    ),
+            ),
+          ),
+        if (empty || noMatches)
           Padding(
             padding: const EdgeInsets.all(24),
-            child: Center(child: Text(l10n.noTranscripts)),
+            child: Center(
+              child: Text(empty ? l10n.noTranscripts : l10n.noMatches),
+            ),
           ),
       ],
     );
